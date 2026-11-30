@@ -17,7 +17,9 @@ from ..app_info import APP_NAME, APP_VERSION
 from ..apply.drive import DriveParent, GoogleDrive
 from ..apply.manual import ManualCvPicker, ManualError, ManualIntake
 from ..apply.models import ApplyError
-from ..apply.service import PARENT_FILE, ApplicationService, create_application_service, create_drive, reveal_in_finder
+from ..apply.service import (
+    PARENT_FILE, ApplicationService, create_application_service, create_drive, open_obsidian_note, reveal_in_finder,
+)
 from ..config import Secrets, AppConfig, SourceConfig
 from .. import notices
 from ..icons import IconStore
@@ -457,6 +459,17 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
         if not found.pdf_path:
             raise HTTPException(404, "The PDF is not there")
         return reveal_cv(Path(found.pdf_path))
+
+    @app.post("/api/applications/{application_id}/obsidian")
+    def application_note(application_id: int) -> dict[str, bool]:
+        found = _application(application_id)
+        if not found.note_path or not Path(found.note_path).is_file():
+            raise HTTPException(404, "The Obsidian note is not there")
+        try:
+            open_obsidian_note(Path(found.note_path))
+        except ApplyError as exc:
+            raise HTTPException(500, str(exc)) from exc
+        return {"ok": True}
 
     @app.get("/api/applications/{application_id}/letter")
     def application_letter(application_id: int) -> dict[str, str]:

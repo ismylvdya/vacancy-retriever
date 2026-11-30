@@ -467,6 +467,7 @@ body.with-sidebar { padding-right: var(--sidebar-w); }
 /* Section titles: on the cards' left edge, in the text colour; a divider from border to border between sections */
 .app-section { margin: 0 0 var(--space-1); color: var(--text); font-size: var(--font-s); font-weight: 600;
   text-transform: uppercase; letter-spacing: .04em; }
+.app-section-count { color: var(--muted); }
 .app-section ~ .app-section { margin-top: calc(var(--space-5) + var(--space-1)); padding-top: calc(2 * var(--space-5));
   border-top: 1px solid var(--line); margin-left: calc(-1 * var(--space-4)); margin-right: calc(-1 * var(--space-4));
   padding-left: var(--space-4); padding-right: var(--space-4); }

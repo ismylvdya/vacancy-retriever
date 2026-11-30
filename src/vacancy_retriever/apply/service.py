@@ -7,6 +7,7 @@ import threading
 from collections.abc import Callable
 from datetime import datetime, timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 from ..config import AppConfig
 from ..storage import Storage
@@ -167,6 +168,14 @@ class ApplicationService:
 
     def visible(self) -> list[Application]:
         return self._repo.visible()
+
+
+def open_obsidian_note(path: Path) -> None:
+    url = f"obsidian://open?path={quote(str(path), safe='')}"
+    try:
+        subprocess.run(["open", url], check=True, capture_output=True)
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise ApplyError("Could not open the note in Obsidian") from exc
 
 
 def reveal_in_finder(path: Path) -> bool:

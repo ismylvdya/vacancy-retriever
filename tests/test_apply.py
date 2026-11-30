@@ -357,7 +357,9 @@ def test_where_labels(env):
     assert builder.where(facts) == ["🇷🇺яз: очно в 3-ей стране"]
 
 
-def test_apply_from_the_feed_and_sidebar_api(env):
+def test_apply_from_the_feed_and_sidebar_api(env, monkeypatch):
+    opened = []
+    monkeypatch.setattr("vacancy_retriever.web.app.open_obsidian_note", opened.append)
     app = create_app(env.config, env.storage, port=PORT, applications=env.service)
     with TestClient(app, base_url=f"http://127.0.0.1:{PORT}") as client:
         response = client.post(f"/api/vacancies/{env.vacancy_id}/status", json={"status": "applied"}, headers=ORIGIN)
@@ -376,6 +378,8 @@ def test_apply_from_the_feed_and_sidebar_api(env):
         item = sections[0]["items"][0]
         assert item["status"] == "Applied" and item["has_pdf"] and item["has_letter"] and item["folder_url"]
         assert item["note_url"].startswith("obsidian://open?path=")
+        assert client.post(f"/api/applications/{item['id']}/obsidian", headers=ORIGIN).status_code == 200
+        assert opened == [Path(env.storage.applications.get(item["id"]).note_path)]
         assert "ВСТАВИТЬ" not in client.get(f"/api/applications/{item['id']}/letter").json()["text"]
         assert client.post(f"/api/applications/{item['id']}/dismiss", headers=ORIGIN).status_code == 404, "no ×"
         client.post(f"/api/vacancies/{env.vacancy_id}/status", json={"status": "new"}, headers=ORIGIN)

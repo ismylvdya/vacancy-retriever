@@ -115,11 +115,7 @@ function applicationRow(item, number) {
   if (item.has_pdf) button("reveal", "PDF");
   if (item.pdf_removed) button("retry", "Rebuild PDF");
   if (item.has_letter) button("letter", "Cover letter");
-  if (item.note_url) {
-    const a = el("a", "btn small", "Obsidian");  // the Drive folder link is in the note
-    a.href = item.note_url;
-    actions.append(a);
-  }
+  if (item.note_url) button("obsidian", "Obsidian");
   if (item.active) button("stop", "Stop");
   if (["failed", "waiting", "cancelled"].includes(item.state)) button("retry", "Retry");
   if (actions.children.length) li.append(actions);
@@ -131,6 +127,10 @@ function applicationRow(item, number) {
 function generateChoice(item) {
   const box = el("div", "app-generate");
   const inputs = {};
+  const key = `vr-draft-choice:${item.vacancy_id}:${item.id}:${item.generation}`;
+  box.dataset.choiceKey = key;
+  let saved = null;
+  try { saved = JSON.parse(sessionStorage.getItem(key)); } catch (e) { /* storage unavailable */ }
   const option = (name, label, checked) => {
     const line = el("label", "app-option");
     const input = el("input");
@@ -142,8 +142,8 @@ function generateChoice(item) {
   const generate = el("button", "btn small primary", "Generate Obsidian note");
   Object.assign(generate, { type: "button" });
   generate.dataset.app = "generate";
-  if (!item.manual) box.append(option("cv", "CV", item.with_cv));
-  box.append(option("letter", "Cover letter", item.with_letter), generate);
+  if (!item.manual) box.append(option("cv", "CV", saved?.cv ?? item.with_cv));
+  box.append(option("letter", "Cover letter", saved?.letter ?? item.with_letter), generate);
   const sync = () => {
     if (inputs.cv) {
       inputs.letter.disabled = !inputs.cv.checked;
@@ -151,7 +151,12 @@ function generateChoice(item) {
       inputs.letter.parentElement.classList.toggle("is-disabled", inputs.letter.disabled);
     }
   };
-  box.addEventListener("change", sync);
+  box.addEventListener("change", () => {
+    sync();
+    try {
+      sessionStorage.setItem(key, JSON.stringify({ cv: inputs.cv?.checked, letter: inputs.letter.checked }));
+    } catch (e) { /* storage unavailable */ }
+  });
   sync();
   return box;
 }
@@ -183,12 +188,11 @@ async function refreshApplications() {
     const items = data.sections.flatMap((section) => section.items);
     applyItems = items.length;
     applyCurrent = data.sections.filter((section) => section.current).reduce((n, section) => n + section.items.length, 0);
-    $("apply-list").replaceChildren(...data.sections.flatMap((section) => [
-      el("li", `app-section app-section-${section.key}`, section.title),
-      ...section.items.map((item, index) => applicationRow(
-        item, section.key === "generated" ? section.items.length - index : undefined,
-      )),
-    ]));
+    $("apply-list").replaceChildren(...data.sections.flatMap((section) => {
+      const heading = el("li", `app-section app-section-${section.key}`, section.title);
+      heading.append(el("span", "count app-section-count", `(${section.items.length})`));
+      return [heading, ...section.items.map((item, index) => applicationRow(item, section.items.length - index))];
+    }));
     layoutSidebar();
     applyTimer = setTimeout(refreshApplications,
       items.some((item) => item.active) ? UI.applications.activeMs : UI.applications.idleMs);
@@ -218,10 +222,12 @@ if (applySidebar) {
         const row = control.closest(".app-item");
         const checked = (name) => !!row.querySelector(`input[name="${name}"]:checked`);
         await api("POST", `/api/applications/${id}/generate`, { cv: checked("cv"), letter: checked("letter") });
+        try { sessionStorage.removeItem(control.parentElement.dataset.choiceKey); } catch (e) { /* storage unavailable */ }
         refreshApplications();
         return;
       }
       await api("POST", `/api/applications/${id}/${action}`);
+      if (action === "obsidian") return;
       if (action === "reveal") {
         toast("PDF filename copied");
         return;

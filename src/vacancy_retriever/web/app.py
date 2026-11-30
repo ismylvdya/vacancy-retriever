@@ -200,8 +200,8 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
         records = storage.vacancies.feed()
         above = [r for r in records if (r.stars or 0) >= min_stars]
         matched = views.search_records(storage, above, search, where)
-        kept, facets = views.apply_filters(config, matched, chosen, skip={"reason", "fit"})
         cards = views.CardBuilder(config, storage)  # per request: latest run, reports and rates change over time
+        kept, facets = views.apply_filters(config, matched, chosen, skip={"reason", "fit"}, tag_values=cards.tag_values)
         built = [cards.build(record) for record in kept]
         return page(request, "feed.html", "feed", groups=views.group_feed(built, config), facets=facets,
                     min_stars=min_stars, star_options=views.star_options(records, min_stars),
@@ -224,8 +224,8 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
                 chosen.setdefault(key, set()).add(value)
         search, where = search_params(request)
         records = views.search_records(storage, storage.vacancies.processed(filter, limit=10000), search, where)
-        kept, filters = views.apply_filters(config, records, chosen)
         cards = views.CardBuilder(config, storage)
+        kept, filters = views.apply_filters(config, records, chosen, tag_values=cards.tag_values)
         built = [cards.build(record) for record in kept]
         pairs = [(k, v) for k, values in sorted(chosen.items()) for v in sorted(values)]
         query = urlencode(pairs + ([("q", search)] + ([("in", where)] if where != "all" else []) if search else []))

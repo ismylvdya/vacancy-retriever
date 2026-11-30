@@ -2,8 +2,10 @@ from __future__ import annotations
 
 import json
 from collections import defaultdict
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
+from functools import cached_property
 from pathlib import Path
 from typing import Any
 from urllib.parse import quote
@@ -166,9 +168,12 @@ class CardBuilder:
         latest = storage.runs.last_finished()
         self._latest_run = latest["id"] if latest and latest["status"] == "committed" else None
 
-    def build(self, record: VacancyRecord) -> Card:
+    @cached_property
+    def _email_only_ids(self) -> set[int]:
+        return self._storage.items.email_only_ids()
+
+    def _flags(self, record: VacancyRecord) -> list[Flag]:
         facts = record.facts
-        raw = self._storage.items.get(record.primary_raw_id)
         flags: list[Flag] = []
         if facts and facts.wave:
             flags.append(Flag("Internship wave", "wave", WAVE_TITLE))
@@ -184,8 +189,19 @@ class CardBuilder:
             flags.append(Flag(text, kind, note))
         if record.informal_flag:
             flags.append(Flag("Informal"))
-        if raw and raw.email_only and record.facts:  # evaluated from the 1–2 lines of a job-alert letter only
+        if facts and record.primary_raw_id in self._email_only_ids:
             flags.append(Flag("E-mail only", "plain", EMAIL_ONLY_TITLE))
+        return flags
+
+    def tag_values(self, record: VacancyRecord) -> list[tuple[str, str]]:
+        tags = [flag.text for flag in self._flags(record)]
+        if self._reports.get(record.id):
+            tags.append("Reported")
+        return [(tag, tag) for tag in tags]
+
+    def build(self, record: VacancyRecord) -> Card:
+        facts = record.facts
+        raw = self._storage.items.get(record.primary_raw_id)
         return Card(
             id=record.id,
             title=record.title,
@@ -202,7 +218,7 @@ class CardBuilder:
             published=format_local(record.published_at, "%-d %b") if record.published_at else "",
             is_new=record.run_id == self._latest_run and record.user_status == "new",
             summary=_known(facts.summary_ru) if facts else "",
-            flags=flags,
+            flags=self._flags(record),
             sources=self._links(record),
             description=raw.full_text if raw else "",
             description_note=self._description_note(raw) if raw else "",
@@ -541,9 +557,13 @@ def star_options(records: list[VacancyRecord], current: int) -> list[FilterOptio
 
 
 def apply_filters(config: AppConfig, records: list[VacancyRecord], chosen: dict[str, set[str]],
-                  skip: set[str] = frozenset()) -> tuple[list[VacancyRecord], list[Filter]]:
+                  skip: set[str] = frozenset(), *,
+                  tag_values: Callable[[VacancyRecord], list[tuple[str, str]]] | None = None
+                  ) -> tuple[list[VacancyRecord], list[Filter]]:
     """OR inside one filter, AND between filters. Options are counted over the whole sub-tab."""
     fields = [f for f in filter_fields(config) if f[0] not in skip]
+    if tag_values is not None:
+        fields.insert(0, ("tag", "Tags", tag_values))
     known = {key for key, _, _ in fields}
     chosen = {key: wanted for key, wanted in chosen.items() if key in known}  # an old bookmark's ?fit= must not fail
     values = {id(r): {key: get(r) for key, _, get in fields} for r in records}

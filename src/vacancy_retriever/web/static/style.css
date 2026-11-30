@@ -359,6 +359,7 @@ body.debug .parsed-description > .fulltext { margin-top: 6px; overflow-wrap: any
   width: clamp(85px, 13vw, 170px); min-width: 0; }
 .search-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .filters-label, .filters-separator, .filter-results { color: var(--muted); font-size: var(--font-m); flex: none; }
+.filters-separator { margin-inline: var(--space-2); }
 .filter-results { white-space: nowrap; }
 .filters-scroll { position: relative; flex: 1; min-width: 0; }
 .filters-scroll::before, .filters-scroll::after { content: ""; position: absolute; top: 0; bottom: 0; width: 32px;

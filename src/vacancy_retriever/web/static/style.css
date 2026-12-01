@@ -354,7 +354,7 @@ body.debug .parsed-description > .fulltext { margin-top: 6px; overflow-wrap: any
 
 /* ---------- Feed and Processed filters ---------- */
 .filters { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
-.search-box { appearance: none; font: inherit; font-size: var(--font-m); color: var(--text); background: var(--panel);
+.search-box { appearance: none; font: inherit; font-size: var(--font-m); color: var(--text); background: transparent;
   border: 1px solid var(--line-strong); border-radius: var(--radius); height: var(--control-h); padding: 0 10px;
   width: clamp(85px, 13vw, 170px); min-width: 0; }
 .search-box:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }

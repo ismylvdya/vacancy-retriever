@@ -512,6 +512,12 @@ def test_vacancy_tag_filter_uses_card_tags_in_feed_and_processed(client):
     for path in ("/", "/processed"):
         if path == "/processed":
             client.storage.vacancies.set_user_status(vacancy_id, "applied")
+        html = BeautifulSoup(client.get(path).text, "html.parser")
+        tags = [option["value"] for option in html.select('input[name="tag"]')]
+        assert set(tags[:4]) == {
+            "IT accredited", "No IT accreditation", "IT accreditation unknown", "IT accreditation not checked",
+        }
+        assert "Reported" in tags[4:]
         for tag in ("E-mail only", "Reported"):
             page = client.get(path, params={"tag": tag}).text
             assert card in page and f'name="tag" value="{tag}" checked' in page

@@ -94,9 +94,10 @@ WAVE_TAG = "Internship wave"
 INFORMAL_TAG = "Informal"
 EMAIL_ONLY_TAG = "E-mail only"
 REPORTED_TAG = "Reported"
+ACCREDITATION_TAGS = tuple(label for label, _ in ACCREDITATION_FLAGS.values())
 VACANCY_TAGS = (
     WAVE_TAG, RUSSIAN_TAG, ENGLISH_TAG, INFORMAL_TAG, EMAIL_ONLY_TAG, REPORTED_TAG,
-    *(label for label, _ in ACCREDITATION_FLAGS.values()),
+    *ACCREDITATION_TAGS,
 )
 
 
@@ -591,10 +592,15 @@ def apply_filters(config: AppConfig, records: list[VacancyRecord], chosen: dict[
         for value in chosen.get(key, set()) - counts.keys():
             counts[value], labels[value] = 0, value
         icons = sender_icons(config) if key == "source" else {}
-        options = [FilterOption(v, labels[v], n, v in chosen.get(key, set()),
+        if key == "source":
+            ordered = sorted(counts, key=lambda value: labels[value].lower())
+        else:
+            ordered = sorted(counts, key=lambda value: (
+                key == "tag" and value not in ACCREDITATION_TAGS, -counts[value], labels[value].lower(),
+            ))
+        options = [FilterOption(v, labels[v], counts[v], v in chosen.get(key, set()),
                                 (icons.get(labels[v], v.split(":", 1)[0]) if ":" in v else v) if key == "source" else "")
-                   for v, n in sorted(counts.items(), key=(lambda kv: labels[kv[0]].lower()) if key == "source"
-                                      else (lambda kv: (-kv[1], labels[kv[0]].lower())))]
+                   for v in ordered]
         if options:
             filters.append(Filter(key, label, options))
     kept = [r for r in records

@@ -90,6 +90,16 @@ ACCREDITATION_FLAGS = {
 }
 
 
+WAVE_TAG = "Internship wave"
+INFORMAL_TAG = "Informal"
+EMAIL_ONLY_TAG = "E-mail only"
+REPORTED_TAG = "Reported"
+VACANCY_TAGS = (
+    WAVE_TAG, RUSSIAN_TAG, ENGLISH_TAG, INFORMAL_TAG, EMAIL_ONLY_TAG, REPORTED_TAG,
+    *(label for label, _ in ACCREDITATION_FLAGS.values()),
+)
+
+
 @dataclass
 class Card:
     """One vacancy for the UI. Every field is shown in its own place — never concatenated."""
@@ -176,7 +186,7 @@ class CardBuilder:
         facts = record.facts
         flags: list[Flag] = []
         if facts and facts.wave:
-            flags.append(Flag("Internship wave", "wave", WAVE_TITLE))
+            flags.append(Flag(WAVE_TAG, "wave", WAVE_TITLE))
         if facts and facts.russian_link:
             if record.group_no not in self._rules.russian_tag_hidden_groups:
                 flags.append(Flag(RUSSIAN_TAG, "ru"))
@@ -188,15 +198,15 @@ class CardBuilder:
                                                 if facts.accreditation is None else "")
             flags.append(Flag(text, kind, note))
         if record.informal_flag:
-            flags.append(Flag("Informal"))
+            flags.append(Flag(INFORMAL_TAG))
         if facts and record.primary_raw_id in self._email_only_ids:
-            flags.append(Flag("E-mail only", "plain", EMAIL_ONLY_TITLE))
+            flags.append(Flag(EMAIL_ONLY_TAG, "plain", EMAIL_ONLY_TITLE))
         return flags
 
     def tag_values(self, record: VacancyRecord) -> list[tuple[str, str]]:
         tags = [flag.text for flag in self._flags(record)]
         if self._reports.get(record.id):
-            tags.append("Reported")
+            tags.append(REPORTED_TAG)
         return [(tag, tag) for tag in tags]
 
     def build(self, record: VacancyRecord) -> Card:
@@ -571,6 +581,9 @@ def apply_filters(config: AppConfig, records: list[VacancyRecord], chosen: dict[
     for key, label, _ in fields:
         counts: dict[str, int] = defaultdict(int)
         labels: dict[str, str] = {}
+        if key == "tag":
+            counts.update(dict.fromkeys(VACANCY_TAGS, 0))
+            labels.update((tag, tag) for tag in VACANCY_TAGS)
         for record in records:
             for value, value_label in values[id(record)][key]:
                 counts[value] += 1

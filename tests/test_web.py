@@ -4,6 +4,7 @@ import json
 from datetime import timedelta
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from vacancy_retriever.collectors.base import RawItem
@@ -392,8 +393,6 @@ def test_feed_search_combines_with_fit_and_facets(client):
 
 
 def test_filter_bar_scrolls_facets_and_results_between_search_and_reset(client):
-    from bs4 import BeautifulSoup
-
     feed = client.get("/?country=Cyprus").text
     client.post(f"/api/vacancies/{client.vacancy_id}/status", json={"status": "skipped"}, headers=ORIGIN)
     processed = client.get("/processed?q=acme").text
@@ -517,3 +516,21 @@ def test_vacancy_tag_filter_uses_card_tags_in_feed_and_processed(client):
             page = client.get(path, params={"tag": tag}).text
             assert card in page and f'name="tag" value="{tag}" checked' in page
         assert card not in client.get(path, params={"tag": "IT accredited"}).text
+
+
+
+@pytest.mark.parametrize("path", ["/", "/processed"])
+def test_tag_filter_lists_all_tags_when_search_has_no_matches(client, path):
+    page = client.get(path, params={"q": "no vacancy has this title", "tag": "IT accredited"})
+    html = BeautifulSoup(page.text, "html.parser")
+    options = {
+        option["value"]: option.parent.select_one(".count").get_text(strip=True)
+        for option in html.select('input[name="tag"]')
+    }
+    assert options == dict.fromkeys((
+        "Internship wave", "Russian-speaking", "English team", "Informal", "E-mail only", "Reported",
+        "IT accredited", "No IT accreditation", "IT accreditation unknown", "IT accreditation not checked",
+    ), "0")
+    selected = html.select_one('input[name="tag"][value="IT accredited"]')
+    assert selected.has_attr("checked")
+    assert not selected.has_attr("disabled")

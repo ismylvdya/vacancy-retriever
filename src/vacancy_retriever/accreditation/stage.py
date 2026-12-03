@@ -87,6 +87,8 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     changed: list[VacancyRecord] = []
     unresolved: list[VacancyRecord] = []
     for record in records:
+        if record.facts is not None and record.facts.no_accreditation_sign:
+            continue
         name = record.employer or (record.facts.employer_name if record.facts else "")
         group = find_group(knowledge, name)
         if group is None:
@@ -184,7 +186,7 @@ def _finish(config: AppConfig, storage: Storage, summary: AccreditationSummary,
     from ..pipeline.recalculate import reevaluate
 
     summary.checked = len(changed)
-    summary.moved = reevaluate(config, storage, changed, text_facts=False) if changed else 0
+    summary.moved = reevaluate(config, storage, changed, with_text=False) if changed else 0
     log.info("IT accreditation: %d vacancies updated, %d employers asked, %d moved", summary.checked,
              summary.employers_asked, summary.moved)
     return summary

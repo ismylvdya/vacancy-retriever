@@ -393,8 +393,6 @@ def test_feed_search_combines_with_fit_and_facets(client):
 
 
 def test_filter_bar_scrolls_facets_and_results_between_search_and_reset(client):
-    from bs4 import BeautifulSoup
-
     feed = client.get("/?country=Cyprus").text
     client.post(f"/api/vacancies/{client.vacancy_id}/status", json={"status": "skipped"}, headers=ORIGIN)
     processed = client.get("/processed?q=acme").text

@@ -93,9 +93,10 @@ EXAMPLES = [
 
 @pytest.fixture(scope="module")
 def engine(config):
-    """The user tunes the experience thresholds in Settings; the examples are checked with the 03.11.2026 ones."""
+    """The user tunes the experience thresholds in Settings; the examples are checked with the original thresholds and base scores."""
     rules = config.rules.model_copy(deep=True)
     rules.experience_drop.years, rules.experience_drop.years_unless_junior = 3, 2
+    rules.categories["data_analyst"].base = 5
     return ScoringEngine(rules)
 
 

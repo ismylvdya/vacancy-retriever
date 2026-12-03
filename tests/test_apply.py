@@ -357,6 +357,18 @@ def test_where_labels(env):
     assert builder.where(facts) == ["🇷🇺яз: очно в 3-ей стране"]
 
 
+@pytest.mark.parametrize(("group_no", "expected"), [
+    (6, "🇷🇺яз: удаленка"),
+    (7, "🇷🇺яз: очно в России"),
+])
+def test_dossier_where_uses_saved_feed_group_with_incomplete_facts(env, group_no, expected):
+    facts = VacancyFacts(ad_language="en", work_format="unknown", country="Russia")
+    env.storage.db.execute("UPDATE vacancies SET group_no = ?, facts_json = ? WHERE id = ?",
+                           (group_no, facts.model_dump_json(), env.vacancy_id))
+    dossier = DossierBuilder(env.config, env.storage).build(env.vacancy_id)
+    assert dossier.where == [expected]
+
+
 def test_apply_from_the_feed_and_sidebar_api(env, monkeypatch):
     opened = []
     monkeypatch.setattr("vacancy_retriever.web.app.open_obsidian_note", opened.append)
@@ -376,7 +388,7 @@ def test_apply_from_the_feed_and_sidebar_api(env, monkeypatch):
         sections = client.get("/api/applications").json()["sections"]
         assert [s["key"] for s in sections] == ["generated"]
         item = sections[0]["items"][0]
-        assert item["status"] == "Applied" and item["has_pdf"] and item["has_letter"] and item["folder_url"]
+        assert item["status"] == "Generated (Apply)" and item["has_pdf"] and item["has_letter"] and item["folder_url"]
         assert item["note_url"].startswith("obsidian://open?path=")
         assert client.post(f"/api/applications/{item['id']}/obsidian", headers=ORIGIN).status_code == 200
         assert opened == [Path(env.storage.applications.get(item["id"]).note_path)]
@@ -604,7 +616,7 @@ def test_not_now_makes_a_note_with_skills_then_apply_turns_it_into_an_applicatio
     [done] = env.storage.applications.visible()
     assert done.id == app.id, "a finished Not now stays in the sidebar, in Generated (20.11.2026)"
     item = application_item(env.config, env.storage, done)
-    assert item["status"] == "Not now" and item["kind"] == "not_now"
+    assert item["status"] == "Generated (Not now)" and item["kind"] == "not_now"
 
     apply_now(env)  # ▶ later: the same note becomes the application
     app = run_all(env)

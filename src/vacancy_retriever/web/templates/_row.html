@@ -4,10 +4,16 @@
 {%- else -%}<span class="fit"></span>{%- endif -%}
 {%- endmacro %}
 
-{% macro role(c) -%}
+{% macro role(c, google_employer=False) -%}
 <div class="role">
   <div class="title"><button type="button" class="debug-only vac-id" data-action="copy-id" title="Copy the id">#{{ c.id }}</button>{% if c.reports %}<span class="debug-only flag reported" title="{{ c.reports | length }} report(s)">Reported</span>{% endif %}{% if c.is_new %}<span class="new" title="New in the last run"></span>{% endif %}{{ c.title }}{% for f in c.flags %}<span class="flag flag-{{ f.kind }}"{% if f.title %} title="{{ f.title }}"{% endif %}>{{ f.text }}</span>{% endfor %}</div>
-  {% if c.employer %}<div class="sub">{{ c.employer }}</div>{% endif %}
+  {% if c.employer %}
+    {% if google_employer %}
+    <div class="sub"><a class="employer-search" href="https://www.google.com/search?q={{ ('компания ' ~ c.employer ~ ' и все юрлица этой компании -- выдай список название компании - ИНН (без другой информации в списке) для тех юрлиц которые являются действующими и зарегистрированы в России, проверь что эти юрлица точно относятся к одной и той же компании. Включай только юрлица, у которых есть IT-подразделение или вакансии в разработке, аналитике данных или Data Science. Если не удалось подтвердить, что у компании есть действующие юрлица в России, не выдавай список ИНН и не включай косвенно связанные организации.') | urlencode }}" target="_blank" rel="noopener noreferrer" aria-label="{{ c.employer }} — search ИНН in Google">{{ c.employer }}</a></div>
+    {% else %}
+    <div class="sub">{{ c.employer }}</div>
+    {% endif %}
+  {% endif %}
   {% if c.run_started %}<div class="sub debug-only">Run {{ c.run_started }}</div>{% endif %}
 </div>
 {%- endmacro %}
@@ -23,7 +29,7 @@
   {% else %}
   <div class="cells">
     {{ fit_dots(c.fit) }}
-    {{ role(c) }}
+    {{ role(c, google_employer=True) }}
     {% if permit_column %}
       <div><span class="permit permit-{{ c.permit_level }}">{{ c.permit or '—' }}</span></div>
     {% else %}

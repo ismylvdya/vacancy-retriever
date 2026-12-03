@@ -82,6 +82,7 @@ let applyTimer = null;
 let applyRefresh = 0;
 let applyItems = 0;
 let applyCurrent = 0;  // rows of the current session's sections: the number on the sidebar button
+const dismissedApplications = new Set(JSON.parse(store.get(UI.storage.sidebarDismissed, "[]")));
 
 function applicationRow(item, number) {
   const li = el("li", `app-item app-${item.state} app-kind-${item.kind}`);
@@ -96,11 +97,44 @@ function applicationRow(item, number) {
   }
   head.append(title);
   li.append(head);
-  const back = el("button", "btn small app-return", "Return to feed");
+  const generated = item.section === "generated";
+  const back = el("button", generated ? "btn small app-return app-dismiss" : "btn small app-return",
+    generated ? "×" : "Return to feed");
   back.type = "button";
-  back.addEventListener("click", () => setVacancyStatus(String(item.vacancy_id), item.vacancy_status, "new", item.title));
+  if (generated) {
+    back.setAttribute("aria-label", "Hide from sidebar");
+    back.addEventListener("click", () => {
+      dismissedApplications.add(item.id);
+      store.set(UI.storage.sidebarDismissed, JSON.stringify([...dismissedApplications]));
+      li.remove();
+      refreshApplications();
+    });
+  } else {
+    back.addEventListener("click", () => setVacancyStatus(String(item.vacancy_id), item.vacancy_status, "new", item.title));
+  }
   li.append(back);
-  if (item.employer) li.append(el("div", "app-employer", item.employer));
+  if (item.employer || item.sources.length) {
+    const meta = el("div", "app-employer");
+    if (item.employer) meta.append(item.employer);
+    if (item.employer && item.sources.length) {
+      const separator = el("span", "", "\u00a0•\u00a0");
+      separator.setAttribute("aria-hidden", "true");
+      meta.append(separator);
+    }
+    for (const [index, source] of item.sources.entries()) {
+      const link = el("a", `src src-${source.kind} src-from-${source.source_id}`);
+      Object.assign(link, { href: source.url, target: "_blank", rel: "noopener noreferrer", title: source.name });
+      link.setAttribute("aria-label", source.name);
+      const icon = el("span", "src-ico");
+      const image = el("img");
+      Object.assign(image, { src: `/icons/${source.icon || source.source_id}`, alt: "", loading: "lazy" });
+      icon.append(image);
+      link.append(icon);
+      if (index > 0) meta.append(" ");
+      meta.append(link);
+    }
+    li.append(meta);
+  }
   li.append(el("div", "app-status", item.status));
   if (item.error) li.append(el("div", "app-error", item.error));
   if (item.warning) li.append(el("div", "app-warning", item.warning));
@@ -185,10 +219,13 @@ async function refreshApplications() {
   try {
     const data = await api("GET", "/api/applications");
     if (refresh !== applyRefresh) return;
-    const items = data.sections.flatMap((section) => section.items);
+    const sections = data.sections.map((section) => section.key === "generated" ? {
+      ...section, items: section.items.filter((item) => !dismissedApplications.has(item.id)),
+    } : section).filter((section) => section.items.length);
+    const items = sections.flatMap((section) => section.items);
     applyItems = items.length;
-    applyCurrent = data.sections.filter((section) => section.current).reduce((n, section) => n + section.items.length, 0);
-    $("apply-list").replaceChildren(...data.sections.flatMap((section) => {
+    applyCurrent = sections.filter((section) => section.current).reduce((n, section) => n + section.items.length, 0);
+    $("apply-list").replaceChildren(...sections.flatMap((section) => {
       const heading = el("li", `app-section app-section-${section.key}`, section.title);
       heading.append(el("span", "count app-section-count", `(${section.items.length})`));
       return [heading, ...section.items.map((item, index) => applicationRow(item, section.items.length - index))];

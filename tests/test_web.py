@@ -4,6 +4,7 @@ import json
 from datetime import timedelta
 
 import pytest
+from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
 from vacancy_retriever.collectors.base import RawItem
@@ -493,6 +494,25 @@ def test_sidebar_title_opens_the_card_on_its_tab(client):
     assert _card_url(None) is None
 
 
+@pytest.mark.parametrize("status", ["applied", "not_now"])
+def test_sidebar_sources_match_all_links_on_the_card(client, status):
+    vacancy_id = client.vacancy_id
+    record = client.storage.vacancies.get(vacancy_id)
+    second = RawItem("habr", "2", "https://career.habr.com/vacancies/2", "Junior Data Scientist", utcnow())
+    raw_id = client.storage.items.insert(record.run_id, second, "scored")
+    client.storage.vacancies.attach_source(record.run_id, vacancy_id, raw_id, second.source_id, second.url)
+    response = client.post(f"/api/vacancies/{vacancy_id}/status", json={"status": status}, headers=ORIGIN)
+    assert response.status_code == 200
+    sections = client.get("/api/applications").json()["sections"]
+    item = next(item for section in sections for item in section["items"] if item["vacancy_id"] == vacancy_id)
+    card = BeautifulSoup(client.get(item["card_url"]).text, "html.parser")
+    links = card.select(f"#vac-{vacancy_id} .sources .src")
+    assert len(item["sources"]) == len(links) == 2
+    assert [(source["url"], source["name"], source["icon"]) for source in item["sources"]] == [
+        (link["href"], link.get_text(strip=True), link.img["src"].removeprefix("/icons/")) for link in links
+    ]
+
+
 def test_linkedin_switch_endpoints(client):
     settings = client.get("/api/settings").json()
     assert settings["linkedin_pages"]["enabled"] is False and "mail:linkedin_public_pages.enabled" not in settings["values"]
@@ -513,7 +533,31 @@ def test_vacancy_tag_filter_uses_card_tags_in_feed_and_processed(client):
     for path in ("/", "/processed"):
         if path == "/processed":
             client.storage.vacancies.set_user_status(vacancy_id, "applied")
+        html = BeautifulSoup(client.get(path).text, "html.parser")
+        tags = [option["value"] for option in html.select('input[name="tag"]')]
+        assert set(tags[:4]) == {
+            "IT accredited", "No IT accreditation", "IT accreditation unknown", "IT accreditation not checked",
+        }
+        assert "Reported" in tags[4:]
         for tag in ("E-mail only", "Reported"):
             page = client.get(path, params={"tag": tag}).text
             assert card in page and f'name="tag" value="{tag}" checked' in page
         assert card not in client.get(path, params={"tag": "IT accredited"}).text
+
+
+
+@pytest.mark.parametrize("path", ["/", "/processed"])
+def test_tag_filter_lists_all_tags_when_search_has_no_matches(client, path):
+    page = client.get(path, params={"q": "no vacancy has this title", "tag": "IT accredited"})
+    html = BeautifulSoup(page.text, "html.parser")
+    options = {
+        option["value"]: option.parent.select_one(".count").get_text(strip=True)
+        for option in html.select('input[name="tag"]')
+    }
+    assert options == dict.fromkeys((
+        "Internship wave", "Russian-speaking", "English team", "Informal", "E-mail only", "Reported",
+        "IT accredited", "No IT accreditation", "IT accreditation unknown", "IT accreditation not checked",
+    ), "0")
+    selected = html.select_one('input[name="tag"][value="IT accredited"]')
+    assert selected.has_attr("checked")
+    assert not selected.has_attr("disabled")

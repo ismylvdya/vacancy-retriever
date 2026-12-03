@@ -14,6 +14,7 @@
 
   /* Content width: the empty margins are 2/3 of what an 820px column left (decision 2026-10-26). */
   --content: calc(33.333vw + 547px);
+  --content-min: 600px;          /* the layout floor while the Apply sidebar is open */
   --gutter: 20px;                 /* side padding of the content column */
   --appbar-h: 52px;               /* the transparent bar at the top of the page */
   --sidebar-w: 320px;             /* the Apply sidebar */

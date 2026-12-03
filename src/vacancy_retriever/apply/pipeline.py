@@ -16,6 +16,7 @@ from pathlib import Path
 from typing import Any
 
 from ..config import AppConfig
+from ..scoring.engine import OFFICE_IN_MOSCOW_GROUP, REMOTE_RUSSIA_GROUP
 from ..storage import Storage
 from ..timeutil import utcnow
 from .drive import CloudFolders, StubDrive
@@ -97,7 +98,7 @@ class DossierBuilder:
         title = (facts.display_title if facts else "") or record.title
         return VacancyDossier(vacancy_id=record.id, title=title, name_title=self.name_title(english_title(title), facts),
                               employer=employer, text=text, links=[(label, url) for url, label in unique.items()],
-                              where=self.where(record.facts), labels=self.labels(record.category), company_hint=hint,
+                              where=self.where(facts, record.group_no), labels=self.labels(record.category), company_hint=hint,
                               manual=self.manual(record.category), entered_manually=record.origin == SOURCE_ID)
 
     def name_title(self, title: str, facts: Any) -> str:
@@ -124,8 +125,12 @@ class DossierBuilder:
         name = next((v for k, v in known.items() if host == k or host.endswith("." + k)), host or "источника")
         return f"эта вакансия на сайте {name}"
 
-    def where(self, facts: Any) -> list[str]:
+    def where(self, facts: Any, group_no: int | None = None) -> list[str]:
         labels = self._config.apply.obsidian.where
+        if group_no == REMOTE_RUSSIA_GROUP:
+            return [labels.ru_remote] if labels.ru_remote else []
+        if group_no == OFFICE_IN_MOSCOW_GROUP:
+            return [labels.ru_russia] if labels.ru_russia else []
         if facts is None:
             return []
         russian = (facts.ad_language == "ru" or "ru" in facts.required_languages

@@ -67,6 +67,7 @@ class RunOptions:
     backfill: dict[str, datetime] | None = None  # source → collect again from here, ignoring its cursor (missed period)
     trigger: str = "ui"
     notify: bool = True
+    pending_run_id: int | None = None
 
     def as_dict(self) -> dict[str, Any]:
         return {
@@ -76,6 +77,7 @@ class RunOptions:
             "since_hours": self.since.total_seconds() / 3600 if self.since else None,
             "backfill": {s: to_iso(t) for s, t in self.backfill.items()} if self.backfill else None,
             "trigger": self.trigger,
+            "pending_run_id": self.pending_run_id,
         }
 
 
@@ -167,19 +169,24 @@ class Pipeline:
         self._traffic_start = traffic.total()
         run_start = self.now()
         run_id = self.storage.runs.start(options.as_dict())
-        sources = self._selected_sources(options)
+        resume = options.pending_run_id is not None
+        sources = [] if resume else self._selected_sources(options)
         self.progress.start(run_id, to_iso(run_start) or "", os.getpid(),
                             {s.id: self.stats.weight(s) for s in sources if s.enabled},
                             [(s.id, s.name) for s in sources if s.enabled])
-        http = self.http_factory()
-        self._rates = RatesStore(self.config.paths).fetch_today(http, local(run_start).date())
+        http = None if resume else self.http_factory()
+        rates = RatesStore(self.config.paths)
+        today = local(run_start).date()
         try:
-            self._collect_all(run_id, sources, options, run_start, http)
+            self._rates = rates.for_date(today) if http is None else rates.fetch_today(http, today)
+            if http is not None:
+                self._collect_all(run_id, sources, options, run_start, http)
+                self._check_cancel()
+                self._prefilter(run_id)
+                self._fetch_details(run_id)
+                self._language_filter(run_id)
             self._check_cancel()
-            self._prefilter(run_id)
-            self._fetch_details(run_id)
-            self._language_filter(run_id)
-            self._score(run_id)
+            self._score(run_id, options.pending_run_id)
             self._dedup(run_id)
             self._check_cancel()
             summary = self._commit(run_id, started, run_start)
@@ -195,11 +202,13 @@ class Pipeline:
                 self.notifier(f"Run failed: {exc}")
             raise
         finally:
-            http.close()
-            self.stats.save()
+            if http is not None:
+                http.close()
+                self.stats.save()
         self._note_missed_periods(run_id, sources, options)
         self._after_commit(summary)
-        self._check_accreditation(run_id)
+        if not resume:
+            self._check_accreditation(run_id)
         self.progress.finish("done", self._summary_line(summary))
         if options.notify and self.notifier:
             self.notifier(self._notification(summary))
@@ -459,8 +468,8 @@ class Pipeline:
                 self._skip_before_llm(run_id, item, result.reason)
 
     # ------------------------------------------------------------------ 4. LLM facts
-    def _score(self, run_id: int) -> None:
-        pending = (self.storage.items.pending_from_previous_runs() + self._released
+    def _score(self, run_id: int, pending_run_id: int | None = None) -> None:
+        pending = (self.storage.items.pending_from_previous_runs(pending_run_id) + self._released
                    + self.storage.items.by_run(run_id, "pending_llm"))
         if not pending:
             return

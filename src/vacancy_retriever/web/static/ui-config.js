@@ -9,6 +9,7 @@ const UI = Object.freeze({
   storage: {
     debug: "vr-debug",
     sidebarOpen: "vr-sidebar-open",
+    sidebarDismissed: "vr-sidebar-dismissed",
     history: "vr-history",
     runOptions: "vr-run-options",
   },

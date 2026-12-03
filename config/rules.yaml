@@ -20,7 +20,7 @@ first_run_days: 1
 categories:
   ds_ml:                 {label: "Data Science / ML",        kind: it,     base: 5, cap: 5}
   cv:                    {label: "Computer Vision",          kind: it,     base: 5, cap: 5}
-  data_analyst:          {label: "Data Analyst",             kind: it,     base: 5, cap: 5}
+  data_analyst:          {label: "Data Analyst",             kind: it,     base: 4, cap: 5}
   bi_dwh:                {label: "BI / DWH",                 kind: it,     base: 4, cap: 4}
   data_labeling:         {label: "Data labeling",            kind: it,     base: 3, cap: 3}
   nlp_llm:               {label: "NLP / LLM",                kind: it,     base: 3, cap: 3}

@@ -20,9 +20,10 @@ from ..llm.base import LlmError, LlmProvider
 from ..storage import Storage
 from ..storage.vacancies import VacancyRecord
 from .dadata import DaData
+from .knowledge import find_group, load_knowledge
 from .names import inn_digits, valid_inn
 from .registry import Registry, RegistryRecord, RegistryStore
-from .resolver import YES, AccreditationResolver, EmployerQuery, known_employer, unknown_record
+from .resolver import NO, YES, AccreditationResolver, EmployerQuery, known_employer
 
 log = logging.getLogger(__name__)
 
@@ -74,7 +75,6 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
                       on_progress: Callable[[str], None] = lambda text: None,
                       recheck_unknown: bool = False) -> AccreditationSummary:
     from ..pipeline.llm_stage import LlmCaller, run_jobs
-    from ..pipeline.recalculate import reevaluate
 
     summary = AccreditationSummary()
     settings = config.accreditation
@@ -83,24 +83,37 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     records = candidates(config, storage) if records is None else records
     if not records:
         return summary
+    knowledge = load_knowledge(config.paths.config / "accreditation_knowledge.yaml")
+    changed: list[VacancyRecord] = []
+    unresolved: list[VacancyRecord] = []
+    for record in records:
+        name = record.employer or (record.facts.employer_name if record.facts else "")
+        group = find_group(knowledge, name)
+        if group is None:
+            unresolved.append(record)
+        elif _set(record, group.status, group.note(name)):
+            storage.vacancies.set_facts(record.id, record.facts)
+            changed.append(record)
+
+    if not unresolved:
+        return _finish(config, storage, summary, changed)
     store = registry_store(config)
     summary.problem = store.refresh(http)
     registry = store.load()
     if registry is None:
         summary.problem = summary.problem or "IT register: no snapshot in data/it_registry/"
-        return summary
+        return _finish(config, storage, summary, changed)
     on_progress("Checking IT accreditation of employers")
 
     by_key: dict[str, list[VacancyRecord]] = {}
     queries: dict[str, EmployerQuery] = {}
     no_name: list[VacancyRecord] = []
-    by_inn: list[VacancyRecord] = []
-    for record in records:
+    for record in unresolved:
         hit = _register_hit(record, storage, registry)
         if hit is not None:  # the source gave the employer's INN (trudvsem) and it is active in the register
             if _set(record, YES, f"{hit.label()} (ИНН из вакансии)"):
                 storage.vacancies.set_facts(record.id, record.facts)
-                by_inn.append(record)
+                changed.append(record)
             continue
         name = record.employer or (record.facts.employer_name if record.facts else "")
         if not known_employer(name):
@@ -150,7 +163,6 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
         if dadata is not None:
             dadata.close()
 
-    changed: list[VacancyRecord] = list(by_inn)
     for key_, vacancies in by_key.items():
         result = cached.get(key_)
         if result is None:
@@ -160,10 +172,17 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
                 storage.vacancies.set_facts(vacancy.id, vacancy.facts)
                 changed.append(vacancy)
     for vacancy in no_name:
-        record = unknown_record(EmployerQuery("?"), "Работодатель в вакансии не назван", registry.snapshot_date)
-        if _set(vacancy, record.status, record.note):
+        if _set(vacancy, NO, "Работодатель в вакансии не назван"):
             storage.vacancies.set_facts(vacancy.id, vacancy.facts)
             changed.append(vacancy)
+
+    return _finish(config, storage, summary, changed)
+
+
+def _finish(config: AppConfig, storage: Storage, summary: AccreditationSummary,
+            changed: list[VacancyRecord]) -> AccreditationSummary:
+    from ..pipeline.recalculate import reevaluate
+
     summary.checked = len(changed)
     summary.moved = reevaluate(config, storage, changed, text_facts=False) if changed else 0
     log.info("IT accreditation: %d vacancies updated, %d employers asked, %d moved", summary.checked,

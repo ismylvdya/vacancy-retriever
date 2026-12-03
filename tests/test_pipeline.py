@@ -226,6 +226,27 @@ def test_llm_failure_keeps_items_pending_and_retries_next_run(env):
     assert [v.title for v in storage.vacancies.feed()] == ["Junior CV Engineer"]
 
 
+def test_resume_evaluates_only_pending_items_from_selected_run(env):
+    config, storage, paths = env
+    FEED["chan_a"] = [post("chan_a", 1, "FACTS:" + json.dumps([facts("Junior CV Engineer", "Gamma", "cv")]))]
+    first = run(config, storage, paths, FakeProvider(fail=True))
+    FEED["chan_a"].append(
+        post("chan_a", 2, "FACTS:" + json.dumps([facts("Junior Data Scientist", "Delta")]))
+    )
+    run(config, storage, paths, FakeProvider(fail=True))
+    FakeCollector.calls.clear()
+    provider = FakeProvider()
+
+    summary = run(config, storage, paths, provider, pending_run_id=first.run_id)
+    assert summary.pending_llm == 1
+    assert [v.title for v in storage.vacancies.feed()] == ["Junior CV Engineer"]
+    assert storage.runs.cursor("chan_a").last_id == "2"
+    assert not FakeCollector.calls
+
+    run(config, storage, paths, provider, pending_run_id=first.run_id)
+    assert provider.calls == 1
+
+
 class PoisonProvider(FakeProvider):
     """Writes broken JSON for any batch holding a POISON post (Run 27.10: 20 items stuck on such replies)."""
 

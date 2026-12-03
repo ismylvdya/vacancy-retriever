@@ -11,6 +11,8 @@ from .text_facts import word_pattern
 
 Decision = Literal["show", "skip", "hidden"]
 ResidencePermit = Literal["yes", "likely", "no"]
+REMOTE_RUSSIA_GROUP = 6
+OFFICE_IN_MOSCOW_GROUP = 7
 
 
 @dataclass(frozen=True)
@@ -211,9 +213,9 @@ class ScoringEngine:
         ):
             return 4, f"manual work in Serbia, {facts.employment} / {facts.employer_type}"
         if is_it and facts.work_format in {"office", "hybrid"} and self._russian_office_city(facts):
-            return 7, f"IT, {facts.work_format} in {facts.city or 'Russia'}"
+            return OFFICE_IN_MOSCOW_GROUP, f"IT, {facts.work_format} in {facts.city or 'Russia'}"
         if is_it and facts.work_format in {"remote", "unknown"} and self._in_russia(facts):
-            return 6, f"IT, format {facts.work_format}, country {facts.country}"
+            return REMOTE_RUSSIA_GROUP, f"IT, format {facts.work_format}, country {facts.country}"
         if (
             is_it
             and facts.work_format in {"remote", "unknown"}

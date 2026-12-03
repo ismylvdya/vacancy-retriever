@@ -48,6 +48,7 @@ def cmd_run(args: argparse.Namespace) -> int:
         since=args.since,
         trigger="cli",
         notify=not args.no_notify,
+        pending_run_id=args.resume_run,
     )
     result: dict = {}
 
@@ -205,7 +206,7 @@ def cmd_recalculate(args: argparse.Namespace) -> int:
 
 def cmd_accreditation(args: argparse.Namespace) -> int:
     """IT accreditation of the feed's Russian employers now (the same check every run does after its commit)."""
-    from .accreditation.stage import registry_store, run_accreditation
+    from .accreditation.stage import candidates, registry_store, run_accreditation
     from .collectors.http import PoliteHttpClient
     from .llm.factory import create_provider
 
@@ -219,8 +220,12 @@ def cmd_accreditation(args: argparse.Namespace) -> int:
             print(problem or f"IT register snapshot {registry.snapshot_date if registry else '—'}: "
                              f"{len(registry.records) if registry else 0} records")
             return 1 if problem else 0
+        records = None
+        if args.unchecked_only:
+            records = [record for record in candidates(config, storage)
+                       if record.facts.it_accreditation is None]
         result = run_accreditation(config, storage, None if args.no_llm else (lambda: create_provider(config)),
-                                   http, threading.Event(), recheck_unknown=args.recheck_unknown)
+                                   http, threading.Event(), records=records, recheck_unknown=args.recheck_unknown)
     finally:
         http.close()
     print(f"Updated {result.checked} vacancies, asked the LLM about {result.employers_asked} employers, "
@@ -239,6 +244,8 @@ def build_parser() -> argparse.ArgumentParser:
     run.add_argument("--since", type=_duration, help="collect only this far back, e.g. 1d, 12h (debugging)")
     run.add_argument("--db", help="SQLite file to use instead of data/vacancy_retriever.sqlite")
     run.add_argument("--no-notify", action="store_true", help="no macOS notification")
+    run.add_argument("--resume-run", type=int, metavar="RUN_ID",
+                     help="evaluate only pending items from this run, without collecting sources")
     run.set_defaults(func=cmd_run)
 
     serve = sub.add_parser("serve", help="web interface on 127.0.0.1")
@@ -271,6 +278,8 @@ def build_parser() -> argparse.ArgumentParser:
     accreditation = sub.add_parser("accreditation", help="check IT accreditation of the feed's Russian employers")
     accreditation.add_argument("--db")
     accreditation.add_argument("--no-llm", action="store_true", help="only the cache and the register, no LLM calls")
+    accreditation.add_argument("--unchecked-only", action="store_true",
+                               help="only check vacancies with no accreditation status")
     accreditation.add_argument("--registry-only", action="store_true", help="only download the newest register")
     accreditation.add_argument("--recheck-unknown", action="store_true",
                                help="ask the LLM again about every «unknown» employer now (not after 14 days)")

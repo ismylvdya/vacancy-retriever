@@ -1,0 +1,450 @@
+# Один статус на группу. ИНН записываются строками для сохранения ведущих нулей.
+# Номера Reports указывают источник статуса. ИНН из локального среза добавлены там, где совпало юрлицо.
+Сбер:
+  aliases: [Сбербанк, Сбербанк России, ПАО Сбербанк, Сбер ИТ, Сбер IT, Sber, Sberbank, Sberbank of Russia, Sberbank PJSC, СберТех, Сбер Технологии, Сбербанк Технологии, АО Сбербанк-Технологии, ООО СберТех, SberTech, Sber Technologies, СберМаркетинг, ООО «СберМаркетинг», SberMarketing, Sber Marketing]
+  inns: ['7707083893', '7736632467']
+  status: 'yes' # пример пользователя и локальный срез
+Т-Банк:
+  aliases: [АО ТБанк, АО Т-Банк, Т Банк, T-Bank, TBank JSC, Тинькофф, Тинькоф, АО Тинькофф Банк, Tinkoff, Tinkoff Bank, TCS Bank, Т-Технологии, ПАО Т-Технологии, T-Technologies, Т-Бизнес, Тинькофф Бизнес, Tinkoff Business, Т-Мобайл, Тинькофф Мобайл, Tinkoff Mobile, Т-Страхование, Тинькофф Страхование, Tinkoff Insurance]
+  inns: ['7710140679', '7743200179', '7704082517']
+  status: 'yes' # Reports 41, 46
+МегаФон:
+  aliases: [ПАО МегаФон, Megafon, MegaFon PJSC, МегаТех, ООО МегаТех, MegaTech, MegaTech LLC]
+  inns: ['7812014560', '7707444772']
+  status: 'yes' # Reports 42, 62: МегаТех аккредитована
+Мираторг:
+  aliases: [АПХ Мираторг, ООО АПХ Мираторг, Агропромышленный холдинг Мираторг, Miratorg, Miratorg Agribusiness Holding]
+  inns: ['7704669440']
+  status: 'no' # Report 37
+ВИМ Инвестиции:
+  aliases: [АО ВИМ Инвестиции, АО ВИМ, VIM Investments, VIM Invest, ВИМ Инвест]
+  inns: ['7701140866']
+  status: 'no' # Report 38
+Россельхозбанк:
+  aliases: [АО Россельхозбанк, РСХБ, Rosselkhozbank, Russian Agricultural Bank, RusAg, RSHB, РСХБ-Интех, ООО РСХБ-Интех, RSHB-Intech]
+  inns: ['7704370385']
+  status: 'yes' # Report 39
+Магнит:
+  aliases: [ПАО Магнит, Magnit, Magnit PJSC, MagnitTech, Magnit Tech, Магнит Тех, ИТМ, Информационные технологии Магнит, Магнит ИТ Лаб, ООО Магнит ИТ Лаб, Magnit IT Lab, "МАГНИТ, Розничная сеть. IT", "Магнит, Розничная сеть", Магнит Розничная сеть ИТ, Magnit Retail IT]
+  inns: ['1615014352']
+  status: 'yes' # Report 40
+Smart Engines:
+  aliases: [SmartEngines, Smart Engines Service, Смарт Энджинс, Смарт Энджинс Сервис, ООО Смарт Энджинс Сервис]
+  inns: ['7728328449']
+  status: 'yes' # Report 43
+Кадровый центр Перспектива:
+  aliases: ['Перспектива, Кадровый Центр', ООО Кадровый центр Перспектива, Perspektiva Recruitment Center]
+  inns: ['7723884516']
+  status: 'no' # Report 44
+JDE:
+  aliases: [JDE Peet’s, JDE Peets, Jacobs Douwe Egberts, Якобс Дау Эгбертс, Якобс Доу Эгбертс, ООО Якобс Дау Эгбертс Рус]
+  inns: ['4725001168']
+  status: 'no' # Report 45
+НИИОЗММ:
+  aliases: [НИИОЗММ ДЗМ, НИИОЗММ ДЗМ г. Москвы, ГБУ НИИОЗММ ДЗМ, НИИ организации здравоохранения и медицинского менеджмента, Научно-исследовательский институт организации здравоохранения и медицинского менеджмента департамента здравоохранения города Москвы, NIIOZMM]
+  inns: ['7727105591']
+  status: 'no' # Report 47
+CareeRoom:
+  aliases: [Caree Room, Карирум, Career Room]
+  inns: ['525716839280']
+  status: 'no' # Report 49
+Уралсиб:
+  aliases: [Банк Уралсиб, ПАО Банк УРАЛСИБ, Уралсиб Банк, Uralsib, Uralsib Bank, Bank Uralsib]
+  inns: ['0274062111']
+  status: 'no' # Report 50
+D8.capital:
+  aliases: [D8 Capital, Д8 Капитал, D8, Ай Ти Инвест, АО Инвестиционная компания Ай Ти Инвест, ITI Capital]
+  inns: ['7717116241']
+  status: 'no' # Report 51
+WINLINE:
+  aliases: [Win Line, Винлайн, Вин Лайн, БК Винлайн, Winline Букмекерская компания]
+  inns: ['7714707736', '7705005321', '2540179758']
+  status: 'no' # Report 54
+Альфа-Банк:
+  aliases: [Альфа, АО Альфа-Банк, Alfa-Bank, Alpha Bank, Alfa, Альфа Диджитал, ООО Альфа Диджитал, Alfa Digital, Alpha Digital]
+  inns: ['7728168971', '5074075200']
+  status: 'no' # Report 55
+CARCADE:
+  aliases: [КАРКАДЕ, ООО Каркаде, Carcade Leasing, Каркаде Лизинг]
+  inns: ['3905019765']
+  status: 'no' # Report 56
+Московская биржа:
+  aliases: [ПАО Московская биржа, ПАО Московская Биржа ММВБ-РТС, Мосбиржа, MOEX, Moscow Exchange, Moscow Exchange MICEX-RTS]
+  inns: ['7702077840']
+  status: 'no' # Report 58
+Selecty:
+  aliases: [Селекти, Selecty IT, Selecty Recruitment]
+  inns: ['7736313541']
+  status: 'no' # Report 60
+Т1 Холдинг:
+  aliases: [Т1, ООО Т1, Холдинг Т1, T1, T1 Holding, T1 Group]
+  inns: ['9714075174', '7720484492']
+  status: 'no' # Report 61
+X5 Tech:
+  aliases: [X5Tech, X5 Тех, Икс 5 Тех, ИТ ИКС 5 Технологии, ООО ИТ ИКС 5 Технологии]
+  inns: ['1615014289']
+  status: 'yes' # Report 63
+Kept:
+  aliases: [Кэпт, АО Кэпт, Kept Russia]
+  inns: ['7702019950']
+  status: 'no' # Report 64
+Островок:
+  aliases: [Островок.ру, Ostrovok, Ostrovok.ru, Бронирование гостиниц, ООО Бронирование гостиниц]
+  inns: ['7703389880']
+  status: 'yes' # Report 84
+GlowByte:
+  aliases: [Glow Byte, GlowByte Consulting, ГлоуБайт, Глоу Байт, ООО ГлоуБайт]
+  inns: ['7703379427']
+  status: 'yes' # Report 86
+Дом Лента:
+  aliases: [ООО Дом Лента, Лента Дом, Dom Lenta, Lenta Dom]
+  inns: ['7751374549']
+  status: 'no' # Report 91
+Group4Media:
+  aliases: [Группа компаний Group4Media, Group 4 Media, ГрупФорМедиа, Груп Фор Медиа, ООО ГрупФорМедиа]
+  inns: ['7731529770']
+  status: 'yes' # Report 92
+Ассоциация банков России:
+  aliases: [Ассоциация банков РФ, Association of Banks of Russia]
+  inns: ['7702077663']
+  status: 'no' # Report 93
+ОТП Банк:
+  aliases: [АО ОТП Банк, Банк ОТП, OTP Bank, OTP Bank Russia, OTP Bank JSC]
+  inns: ['7708001614']
+  status: 'no' # Report 95
+ПКО Вернём:
+  aliases: [Вернём, ООО ПКО Вернём, Профессиональная коллекторская организация Вернём, Vernem, Vernyom]
+  inns: ['5611067262']
+  status: 'no' # Report 97
+Гринмани:
+  aliases: [Грин Мани, GreenMoney, Green Money, МКК ГринМани, ООО МКК ГринМани]
+  inns: ['4212034150']
+  status: 'no' # Report 98
+Sanofi:
+  aliases: [Санофи, АО Санофи Россия, Санофи Россия, Sanofi Russia]
+  inns: ['7705018169']
+  status: 'no' # Report 99
+Wazzup:
+  aliases: [Ваззап, ООО Ваззап, Wazzup24, Wazzup LLC]
+  inns: ['7734610563']
+  status: 'yes' # Report 100
+Mobio:
+  aliases: [Мобио, агентство Mobio, агентво Mobio, ООО «Мобильный Маркетинг»]
+  inns: ['7714395269']
+  status: 'no'
+TrustTech Solutions:
+  aliases: [ТОО TrustTech Solutions, Товарищество с ограниченной ответственностью «TrustTech Solutions», Trust Tech Solutions, ТОО «TTS», «TTS» ЖШС]
+  inns: [] # Казахстан, БИН 250240008092 · https://old.goszakup.gov.kz/ru/registry/show_supplier/787682
+  status: 'no'
+IQTech:
+  aliases: [АО «АЙКЬЮТЕК», IQ Technology, ООО «Ай-Кью Технолоджи», I&Q Tech]
+  inns: ['5040138371', '7801419491', '7203531112']
+  status: 'no'
+SDO:
+  aliases: [СДО, ООО «СДО»]
+  inns: ['7717672859', '7842207023', '7716995141']
+  status: 'no'
+IziCalls:
+  aliases: [Izi Calls]
+  inns: []
+  status: 'no'
+Wildberries:
+  aliases:
+    - Вайлдберриз
+    - Вайлдберис
+    - Wild Berries
+    - ООО «Вайлдберриз»
+    - РВБ
+    - ООО «РВБ»
+    - RVB
+    - RWB
+    - Wildberries & Russ
+    - Wildberries и Russ
+    - Wildberries & Russ (РВБ)
+    - ВБ Тех
+    - ООО «ВБ Тех»
+    - WB Tech
+    - Wildberries Tech
+    - ВБ Банк
+    - ООО «ВБ Банк»
+    - Вайлдберриз Банк
+    - WB Bank
+    - Wildberries Bank
+    - ООО «ВБ ТЭК»
+    - ООО «ВБ Алексин»
+    - ООО «ВБ Восток»
+    - ООО «Аромалюкс»
+    - ООО «Невалайн»
+    - ООО «Русс Аутдор»
+    - Russ Outdoor
+  inns:
+    - '9714053621' # РВБ
+    - '7721546864' # Вайлдберриз
+    - '5003150437' # ВБ Тех
+    - '0102000578' # ВБ Банк
+    - '5074082409' # ВБ ТЭК
+    - '7100009507' # ВБ Алексин
+    - '1648050589' # ВБ Восток
+    - '7810022460' # Аромалюкс
+    - '7839342960' # Невалайн
+    - '7731196087' # Русс Аутдор
+  status: 'yes' # РВБ и ВБ Тех действуют в срезе реестра от 2026-11-03
+Okkam:
+  aliases: [Оккам, ООО «Оккам», Dentsu Russia, Дентсу Россия, ООО «Оккам Груп», Okkam Group, ООО «Оккам Икс», Okkam X, ООО «Оккам УМ», Okkam UM]
+  inns: ['7709909600', '9703168564', '7731596504', '7709921950']
+  status: 'no'
+Глобал Трейд Солюшнс:
+  aliases: [ООО «Глобал Трейд Солюшнс», Global Trade Solutions]
+  inns: ['9723179839', '4706097288']
+  status: 'no'
+РЦ ДИТ:
+  aliases: [ООО «РЦ ДИТ»]
+  inns: ['9309029756']
+  status: 'yes'
+Wink:
+  aliases: [ООО «Винк», Винк, Уинк, ООО «Wink», Онлайн-кинотеатр Wink, Онлайн-кинотеатр Винк, Wink.ru, Wink Video]
+  inns: ['9729337841']
+  status: 'yes'
+Ростелеком:
+  aliases: [ПАО «Ростелеком», Rostelecom, PJSC Rostelecom, Ростелеком-ЦОД, ООО «Ростелеком-ЦОД», Ростелеком ЦОД, Rostelecom Data Centers, Rostelecom DC, РТК-ЦОД, RTK DC, РТК-Информационная безопасность, ООО «РТК-Информационная безопасность», РТК ИБ, Ростелеком Информационная безопасность, RTK Information Security]
+  inns: ['7707049388', '9722084937', '7704356648']
+  status: 'yes'
+t2:
+  aliases: [Т2, T2 Mobile, Т2 Мобайл, ООО «Т2 Мобайл», Tele2, Теле2, Теле 2, Tele2 Россия, Tele2 Russia, Теле2 Россия]
+  inns: ['7743895280']
+  status: 'no'
+Обонато Сервис:
+  aliases: [ООО «Обонато Сервис», Obonato Service, ПродИмпорт, ООО «ПродИмпорт»]
+  inns: ['2723146414']
+  status: 'no'
+Koronatech:
+  aliases:
+    - Коронатех
+    - Korona Tech
+    - ЗАО «Золотая Корона»
+    - Золотая Корона
+    - KoronaPay
+    - АО «Центр Финансовых Технологий»
+    - ЦФТ
+    - CFT
+    - ООО МКК «Корона»
+    - МКК «Корона»
+    - РНКО «Платежный Центр» (ООО)
+    - ООО РНКО «Платежный Центр»
+    - Платёжный Центр
+  inns: ['5406119655', '5407125059', '1909001476', '2225031594']
+  status: 'yes'
+Лакталис Восток:
+  aliases: [АО «Лакталис Восток», Lactalis Vostok]
+  inns: ['7716128854']
+  status: 'no'
+Abi:
+  aliases: [Аби]
+  inns: ['3328458132']
+  status: 'no'
+АО «ДКС»:
+  aliases: [DKC, dkc.ru, Диэлектрические кабельные системы, АО «Диэлектрические кабельные системы»]
+  inns: ['6905062011']
+  status: 'no'
+  keep_legal_form: true
+ООО «ДКС»:
+  aliases: [ДКС-ИТ, DKS IT, dks-it.ru]
+  inns: ['3300005372']
+  status: 'yes'
+  keep_legal_form: true
+Adviva:
+  aliases: [Адвива]
+  inns: [] # компания за пределами России
+  status: 'no'
+ЭТМ:
+  aliases: [ETM]
+  inns: ['7842224734']
+  status: 'no'
+Data Power:
+  aliases: [DataPower, Сила Данных, ООО «СИЛА ДАННЫХ»]
+  inns: ['7838133393']
+  status: 'yes'
+Лента:
+  aliases: [ООО «Лента», Lenta, Lenta.com, Группа Лента, Lenta Group, МКПАО «Лента», ООО «Лента Тех», Лента-Тех, Lenta Tech, LentaTech, Lenta.tech]
+  inns: ['7814148471', '7713449200', '3906399157']
+  status: 'yes' # Лента Тех
+Лента.ру:
+  aliases: [Lenta.ru, Лента Ру, Lenta Ru, Издательство Лента.ру]
+  inns: ['7725665118']
+  status: 'yes'
+ТЕХНОНИКОЛЬ:
+  aliases: [АО «ТЕХНОНИКОЛЬ», TECHNONICOL, TECHNONIKOL, ООО «ТехноНИКОЛЬ-Строительные Системы», ООО «УТС ТехноНИКОЛЬ», TSTN.RU]
+  inns: ['7706019704', '7702521529', '7709331654']
+  status: 'no'
+Лайфтранс:
+  aliases: [ООО «Лайфтранс»]
+  inns: ['6163214497', '7813614867']
+  status: 'no'
+Xoxwe IT:
+  aliases: [ИП Шевелева Галина Николаевна]
+  inns: ['352507733087']
+  status: 'no'
+Инь-Янь:
+  aliases: [ООО «Инь-Янь Франчайзинг», ООО «Инь-Янь Технолоджи»]
+  inns: ['1300015923', '1300002547']
+  status: 'yes'
+Diagnocat:
+  aliases: [Диагнокат, ООО «ДИАГНОКАТ»]
+  inns: ['7716919359']
+  status: 'yes'
+NVI Solutions:
+  aliases: [NVI Solutions LLC, NVI, НВИАЙ Солюшенс, ООО «Нвиай Солюшенс»]
+  inns: ['9731001888']
+  status: 'yes' # Report 141
+АстраЗенека:
+  aliases: [Астра Зенека, AstraZeneca, Astra Zeneca, ООО «АстраЗенека Фармасьютикалз», AstraZeneca Pharmaceuticals, ООО «АстраЗенека Индастриз», AstraZeneca Industries]
+  inns: ['7704579700', '4029043692']
+  status: 'no' # Report 142
+Quanthill:
+  aliases: [Quant Hill, Квант Хилл, Квантхилл, ООО «КВАНТ ХИЛЛ»]
+  inns: ['9703184855']
+  status: 'no' # Report 143
+Ворлдскиллс Россия:
+  aliases: [АНО Агентство развития профессионального мастерства (Ворлдскиллс Россия), Агентство развития профессионального мастерства, WorldSkills Russia, World Skills Russia, Ворлд Скиллс Россия]
+  inns: ['9703020938']
+  status: 'no' # Report 145
+АБ ИнБев Эфес:
+  aliases: [АО «АБ ИНБЕВ ЭФЕС», AB InBev Efes, AB InBev Anadolu Efes, ООО «Восток Солод», Vostok Solod, Vostok Malt, ООО «Солод Вместе», Solod Vmeste, ООО «Технологии Вместе», Tekhnologii Vmeste, Technologies Together]
+  inns: ['5020037784', '1659051506', '5020061191', '7328083321']
+  status: 'yes' # Report 146, Технологии Вместе
+Procter & Gamble:
+  aliases: [Procter and Gamble, P&G, ООО «Проктер энд Гэмбл», ООО «Проктер энд Гэмбл Дистрибьюторская Компания», Procter & Gamble Distribution Company, ООО «Проктер энд Гэмбл-Новомосковск», Procter & Gamble Novomoskovsk, ООО «Петербург Продактс Интернешнл», Petersburg Products International]
+  inns: ['7701032910', '7701639976', '7101006354', '7820068471']
+  status: 'no' # Report 147
+ЗУБР ОВК:
+  aliases: [ЗАО «ЗУБР ОВК», Zubr OVK, ООО «СИБИН», Sibin, ЗАО «Корпорация Мастернэт», Мастернэт, Masternet, ООО «ТАВР», Tavr, ООО «ЮТЭК-ТЕХНО», Yutek Techno, ООО «ДЕНЕБ», Deneb, ООО «АГРОПАРК», Agropark, ООО «СТАРКИТ», Starkit, ООО «ЛЕГИОНЕР», Legioner]
+  inns: ['5029036344', '5402000338', '7715388987', '7713682824', '7716235408', '5047103554', '7716821177', '9715259819', '9715452989']
+  status: 'no' # Report 148
+Валента Фарм:
+  aliases: [АО «Валента Фарм», Valenta Pharm, Valenta Pharma, АО «Отечественные лекарства», Otechestvennye Lekarstva, ООО «Валента-Интеллект», Valenta Intellect, ООО «Ингафарм», Ingafarm]
+  inns: ['5050008117', '7702275834', '7729599755', '7729553599']
+  status: 'no' # Report 150
+Кайсант:
+  aliases: [Научно-Производственное Объединение Кайсант, ООО НПО «КАЙСАНТ», Kaisant, Kaysant, NPO Kaisant]
+  inns: ['7733393203']
+  status: 'no' # Report 151
+Mediaminded:
+  aliases: [Media Minded, Медиамайнд, ООО «Медиамайнд», MediaMind]
+  inns: ['7704598855']
+  status: 'no' # Report 152
+РУССМАРКЕТ:
+  aliases: [ООО «РУССМАРКЕТ», Русс Маркет, Russmarket, Russ Market]
+  inns: ['7731420204']
+  status: 'no' # Report 153
+А7:
+  aliases: [ООО «А7», A7, ООО «А7-АГЕНТ», A7 Agent, ООО «А71», A71, ООО «А7-ТЕХНОЛОГИИ», A7 Technologies, A7 Tech]
+  inns: ['9710138144', '9710137165', '9710138137', '9731156232']
+  status: 'yes' # Report 154, А7-Технологии
+ББР Банк:
+  aliases: [ББР Банк (АО), АО «ББР Банк», BBR Bank, ООО «ББР БРОКЕР», BBR Broker, ООО «ЛИМОНИ», Limoni, ООО «АКРОПОЛЬ», Akropol, ООО «УК МАРКОВСКОГО 45», UK Markovskogo 45]
+  inns: ['3900001002', '7840094769', '7727231807', '7805555255', '2466227480']
+  status: 'no' # Report 155
+СОГАЗ:
+  aliases: [АО «СОГАЗ», SOGAZ, ООО «СК СОГАЗ-ЖИЗНЬ», СОГАЗ-Жизнь, SOGAZ Life, АО «Страховая Компания СОГАЗ-Мед», СОГАЗ-Мед, SOGAZ Med, ООО СК «ГАЗПРОМ СТРАХОВАНИЕ», Газпром Страхование, Gazprom Insurance, ООО «СОГАЗ-МЕДСЕРВИС», SOGAZ Medservice, ООО «СОГАЗ-БРОКЕР», SOGAZ Broker, ООО «СОГАЗ-ФИНАНС», SOGAZ Finance, ООО «СОГАЗ-ИНВЕСТ», SOGAZ Invest, ООО «ТРАСТ 3», Trust 3]
+  inns: ['7736035485', '7729503816', '7728170427', '7702263726', '7724269320', '7724269295', '7724269288', '7708306052', '9729291675']
+  status: 'no' # Report 157
+Протек:
+  aliases: ['Протек, Центр Внедрения', АО «Протек», ООО «Протек», Protek, АО «Центр Внедрения Протек», Центр Внедрения Протек, CV Protek, Protek Implementation Center, ООО «Ригла», Rigla, ЗАО «Фармфирма Сотекс», Сотекс, Sotex, АО «Вектор-Медика», Vector Medica, ООО «Здравсити», Zdravcity, АО «Спарго Технологии», Spargo Technologies, ООО «Фармадата», Farmadata, ООО «ТС Транссервис», TS Transservice, ООО «Макфарма», Makfarma]
+  inns: ['7715354473', '7724053916', '7724211288', '7715240941', '5407167605', '9715402032', '7722144124', '7715440637', '7715192455', '6318196388', '9715002348']
+  status: 'yes' # Report 158, Здравсити
+ФГУП ЦРП:
+  aliases: [ФГУП «ЦРП», Центр развития базовых отраслей промышленности, ФГУП «Центр развития базовых отраслей промышленности», Center for Development of Basic Industries, FGUP CRP]
+  inns: ['7720070371']
+  status: 'no' # Report 159
+Арлайт РУС:
+  aliases: [ООО «АРЛАЙТ РУС», Арлайт, Arlight, Arlight Rus, ООО «ТРАНЗИСТОР.РУ», Transistor.ru, АНО «СПС», ANO SPS]
+  inns: ['7743089178', '7733243053', '9731136821']
+  status: 'no' # Report 160
+Outlines Tech:
+  aliases: [Outlines, OutlinesTech, Аутлайнс, Аутлайнс Тех, ООО «АУТЛАЙНС»]
+  inns: ['9731077005']
+  status: 'yes' # Report 161
+3Logic Group:
+  aliases: [3Logic, 3 Logic Group, 3Лоджик Груп, ТриЛоджик, ООО «Новый Ай Ти Проект», New IT Project, ООО «Ревотех», ООО «Революционные технологии», Revotech, Revolutionary Technologies, ООО «АТПЦ», ООО «Ай Ти Проект Центр», IT Project Center, ООО «Современные Устройства», Modern Devices, ООО «Кселлон», Xellon, Ksellon, ООО «ЦГ», ООО «Цифровой Горизонт», Digital Horizon, ООО «ДТ», ООО «Диджитал Трейд», Digital Trade]
+  inns: ['7724338125', '9731071780', '9728035830', '9728041471', '9724140746', '9724165282', '9724185024']
+  status: 'yes' # Report 162, Кселлон
+Адвирос:
+  aliases: [ООО «АДВИРОС», Adviros, ООО «МП ИНВЕСТ», MP Invest, ООО «ЧАЗ АДВИРОС», CHAZ Adviros, ООО «МПГ АЙТИ СОЛЮШНЗ», MPG IT Solutions]
+  inns: ['7713484734', '7714572528', '7714364630', '7707449410']
+  status: 'no' # Report 163
+Вышка Онлайн:
+  aliases: [Вышка, НИУ ВШЭ, ВШЭ, Высшая школа экономики, Национальный исследовательский университет «Высшая школа экономики», HSE University, Higher School of Economics, HSE Online, Vyshka Online]
+  inns: ['7714030726']
+  status: 'no' # Report 164
+Группа компаний «Триумф»:
+  aliases: [ООО «ГК Триумф», ООО «Группа Компаний Триумф», Triumph Group, Triumf Group, GK Triumf]
+  inns: ['7708317978', '7751140068', '7734421693', '7733850509', '9728140835', '5047171385', '6658544963']
+  status: 'no' # Report 165
+МКБ:
+  aliases: [ПАО «Московский кредитный банк», Credit Bank of Moscow, Moscow Credit Bank, MKB, ООО «МКБ Инвестиции», MKB Investments, АО «УК МКБ Инвестиции», MKB Investments Management Company, ООО «РГ Лизинг», RG Leasing, ООО «МКБ-Лизинг», MKB Leasing]
+  inns: ['7734202860', '7725639693', '7710186602', '7717540595']
+  status: 'no' # Report 166
+Clicklead:
+  aliases: [Click Lead, Кликлид, Клик Лид]
+  inns: [] # ИНН —, Report 167
+  status: 'no'
+Servicepipe:
+  aliases: [Service Pipe, Сервиспайп, Сервис Пайп]
+  inns: [] # ИНН —, Report 168
+  status: 'no'
+РОСМЭН:
+  aliases: [ООО «РОСМЭН», Росмен, Rosman, Rosmen]
+  inns: ['7728313019']
+  status: 'no' # Report 170
+Beorg:
+  aliases: [Be Org, Биорг, ООО «БИОРГ»]
+  inns: ['7724396261']
+  status: 'yes' # Report 171
+Технологии Доверия:
+  aliases: [ТеДо, TeDo, Technologies of Trust, Trust Technologies, ООО «Технологии Доверия - Консультирование», TeDo Consulting, АО «АКГ Технологии Доверия», AKG TeDo, АО «Технологии Доверия - Аудит», TeDo Audit, ООО «Технологии Доверия - Аудиторские Услуги», TeDo Audit Services, ООО «Технологии Доверия - Юридические Услуги», TeDo Legal, ООО «Цифровая Формула Доверия», Digital Formula of Trust]
+  inns: ['7710764839', '9710098332', '7705051102', '7705393709', '7710971401', '9710091457']
+  status: 'yes' # Report 172, Цифровая Формула Доверия
+Employcity:
+  aliases: [Employ City, Эмплой Сити, Эмплойсити, ООО «Эмплой Сити»]
+  inns: ['9717169102']
+  status: 'no' # Report 174
+Опен Сервис:
+  aliases: [ООО «ОПЕН СЕРВИС», ОпенСервис, Open Service, OpenService, ООО «ОПЕН СЕРВИС СПБ», Open Service SPb, ООО «ОПЕН СЕРВИС ВОЛОГДА», Open Service Vologda]
+  inns: ['7806081368', '7806079993', '7811796322']
+  status: 'no' # Reports 175, 184
+Microsoft:
+  aliases: [Microsoft Corporation, Microsoft Corp, Майкрософт, Микрософт]
+  inns: [] # ИНН —, Report 176
+  status: 'no'
+AliExpress:
+  aliases: [Ali Express, AliExpress Russia, Алиэкспресс, Алиэкспресс Россия, ООО «Аер Услуги», AER Services, ООО «АЭР-Технологические Решения», AER Technology Solutions]
+  inns: ['7703380158', '9703055296']
+  status: 'yes' # Report 177
+VK:
+  aliases: [ВК, ООО «ВК», 'VK: Старт карьеры', 'ВК: Старт карьеры', VK Career Start]
+  inns: ['7743001840']
+  status: 'yes' # Report 178 и локальный кеш аккредитации
+Мособлмедсервис:
+  aliases: [ГБУ Мособлмедсервис, ГБУ МО «МОСОБЛМЕДСЕРВИС», Mosoblmedservice, Mosoblmedservis]
+  inns: ['7751527121']
+  status: 'no' # Report 179
+Российский экспортный центр:
+  aliases: [АО «Российский экспортный центр», РЭЦ, Russian Export Center, Russian Export Centre]
+  inns: ['7703376553']
+  status: 'no' # Report 180
+S7 Airlines:
+  aliases: [S7, S7 Авиалинии, АО «Авиакомпания Сибирь», Siberia Airlines, ООО «С7 ТехЛаб», S7 TechLab, S7 Tech Lab]
+  inns: ['5448100656', '7707389970']
+  status: 'yes' # Report 181, С7 ТехЛаб
+Автозавод Санкт-Петербург:
+  aliases: [ООО «Автозавод Санкт-Петербург», Автозавод СПб, Saint Petersburg Automobile Plant, St Petersburg Automobile Plant, Avtozavod Saint Petersburg]
+  inns: ['7842337791']
+  status: 'no' # Report 182
+Циан:
+  aliases: [Cian, Cian.ru, Циан.ру, ООО «Айриэлтор», Айриелтор, iRealtor, i-Realtor]
+  inns: ['7718935772']
+  status: 'yes' # Report 185
+Инфомаксимум:
+  aliases: [ООО «Инфомаксимум», Инфо Максимум, Infomaximum, Info Maximum]
+  inns: ['1328909857']
+  status: 'yes' # Report 186

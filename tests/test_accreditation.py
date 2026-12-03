@@ -150,7 +150,8 @@ def add_vacancy(storage, employer: str, **extra) -> int:
     return vacancy_id
 
 
-def test_stage_marks_the_feed_and_moves_no_accreditation_to_group_8(env):
+def test_stage_marks_the_feed_and_moves_no_accreditation_to_group_8(env, monkeypatch):
+    monkeypatch.setattr("vacancy_retriever.accreditation.stage.load_knowledge", lambda path: {})
     config, storage = env
     sber = add_vacancy(storage, "Сбер")
     romashka = add_vacancy(storage, "Ромашка")
@@ -173,7 +174,7 @@ def test_stage_marks_the_feed_and_moves_no_accreditation_to_group_8(env):
     assert state[romashka].facts.it_accreditation == "no" and state[romashka].group_no == 8
     assert state[romashka].user_status == "new", "group 8 is in the feed, folded"
     assert state[nobody].facts.it_accreditation == "unknown" and state[nobody].group_no == 7
-    assert state[no_name].facts.it_accreditation == "unknown"
+    assert state[no_name].facts.it_accreditation == "no" and state[no_name].group_no == 8
     # cached: a second pass asks nothing; «unknown» is asked again only after recheck_unknown_days
     again = AnswerProvider({})
     assert run_accreditation(config, storage, lambda: again, PoliteHttpClient(0, 0), threading.Event()).employers_asked == 0
@@ -234,13 +235,17 @@ def test_feed_shows_accreditation_tags(env, monkeypatch):
     assert flag.kind == "plain" and "Not checked yet" in flag.title
 
 
-def test_no_llm_without_a_register(tmp_paths):
+def test_local_match_survives_missing_register_for_other_employers(tmp_paths, monkeypatch):
+    monkeypatch.setattr(RegistryStore, "refresh", lambda *args: None)
     config = AppConfig(tmp_paths)
     storage = Storage.open(tmp_paths.default_db, tmp_paths.token_log)
-    add_vacancy(storage, "Сбер")
+    unknown = add_vacancy(storage, "Компания вне базы")
+    tbank = add_vacancy(storage, "Tinkoff Bank JSC")
     provider = AnswerProvider({})
     result = run_accreditation(config, storage, lambda: provider, PoliteHttpClient(0, 0), threading.Event())
-    assert provider.inputs == [] and result.problem
+    assert provider.inputs == [] and result.problem and result.checked == 1
+    assert storage.vacancies.get(unknown).facts.it_accreditation is None
+    assert storage.vacancies.get(tbank).facts.it_accreditation == "yes"
     storage.db.close()
 
 
@@ -255,9 +260,10 @@ def test_resolver_keeps_employers_missing_from_the_reply_for_later(env):
     assert storage.accreditation.get_many(["сбер"]) == {}
 
 
-def test_the_employer_inn_from_the_source_needs_no_llm(env):
+def test_the_employer_inn_from_the_source_needs_no_llm(env, monkeypatch):
     """trudvsem gives the employer's INN: active in the register → «yes» at once; otherwise the usual check by name."""
     config, storage = env
+    monkeypatch.setattr("vacancy_retriever.accreditation.stage.load_knowledge", lambda path: {})
     tech = add_vacancy(storage, "АО Сбертех")
     bank = add_vacancy(storage, "ПАО Сбербанк")
     storage.items.set_meta(storage.vacancies.get(tech).primary_raw_id, "employer_inn", SBERTECH.inn)
@@ -269,6 +275,33 @@ def test_the_employer_inn_from_the_source_needs_no_llm(env):
     assert "ИНН из вакансии" in storage.vacancies.get(tech).facts.it_accreditation_note
     assert [e["employer"] for batch in provider.inputs for e in batch] == ["ПАО Сбербанк"], \
         "an annulled INN is not «no» by itself: the group may have an accredited IT company"
+
+
+def test_local_knowledge_resolves_aliases_before_register_and_llm(env, monkeypatch):
+    config, storage = env
+
+    def unexpected(*args):
+        pytest.fail("A local match must skip the register and LLM")
+
+    monkeypatch.setattr("vacancy_retriever.accreditation.stage.registry_store", unexpected)
+    sber = add_vacancy(storage, "PJSC «SBERBANK»", it_accreditation="no")
+    sbertech = add_vacancy(storage, "ООО «Сбер-Тех»")
+    alfa = add_vacancy(storage, "ALFA DIGITAL LLC", it_accreditation="yes")
+
+    http = PoliteHttpClient(0, 0)
+    try:
+        result = run_accreditation(config, storage, unexpected, http, threading.Event())
+    finally:
+        http.close()
+
+    assert result.checked == 3 and result.employers_asked == 0
+    for vacancy_id in (sber, sbertech):
+        facts = storage.vacancies.get(vacancy_id).facts
+        assert facts.it_accreditation == "yes"
+        assert SBERBANK.inn in facts.it_accreditation_note and SBERTECH.inn in facts.it_accreditation_note
+    vacancy = storage.vacancies.get(alfa)
+    assert vacancy.group_no == 8 and vacancy.facts.it_accreditation == "no"
+    assert "7728168971, 5074075200" in vacancy.facts.it_accreditation_note
 
 
 def test_entities_named_without_an_inn_are_found_by_name(env, monkeypatch):

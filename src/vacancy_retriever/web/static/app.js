@@ -302,7 +302,7 @@ function setDebug(on) {
   debugToggle.checked = on;
   try { localStorage.setItem("vr-debug", on ? "1" : ""); } catch (e) { /* private mode */ }
   if (on && current && current.classList.contains("open")) loadDebug(current);
-  if (!on) document.querySelectorAll(".parsed-description:not([open])").forEach((parsed) => { parsed.open = true; });
+  document.querySelectorAll(".parsed-description").forEach((parsed) => { parsed.open = !on; });
 }
 try { setDebug(localStorage.getItem("vr-debug") === "1"); } catch (e) { setDebug(false); }
 debugToggle.addEventListener("change", () => setDebug(debugToggle.checked));

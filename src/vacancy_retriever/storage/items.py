@@ -145,8 +145,12 @@ class RawItemRepository:
             params += (status,)
         return [StoredRawItem.from_row(r) for r in self.db.query(sql + " ORDER BY id", params)]
 
-    def pending_from_previous_runs(self) -> list[StoredRawItem]:
-        rows = self.db.query("SELECT * FROM raw_items WHERE staged = 0 AND status = 'pending_llm' ORDER BY id")
+    def pending_from_previous_runs(self, run_id: int | None = None) -> list[StoredRawItem]:
+        sql = "SELECT * FROM raw_items WHERE staged = 0 AND status = 'pending_llm'"
+        if run_id is None:
+            rows = self.db.query(sql + " ORDER BY id")
+        else:
+            rows = self.db.query(sql + " AND run_id = ? ORDER BY id", (run_id,))
         return [StoredRawItem.from_row(r) for r in rows]
 
     def count_pending(self) -> int:

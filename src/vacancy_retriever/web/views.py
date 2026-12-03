@@ -90,6 +90,17 @@ ACCREDITATION_FLAGS = {
 }
 
 
+WAVE_TAG = "Internship wave"
+INFORMAL_TAG = "Informal"
+EMAIL_ONLY_TAG = "E-mail only"
+REPORTED_TAG = "Reported"
+ACCREDITATION_TAGS = tuple(label for label, _ in ACCREDITATION_FLAGS.values())
+VACANCY_TAGS = (
+    WAVE_TAG, RUSSIAN_TAG, ENGLISH_TAG, INFORMAL_TAG, EMAIL_ONLY_TAG, REPORTED_TAG,
+    *ACCREDITATION_TAGS,
+)
+
+
 @dataclass
 class Card:
     """One vacancy for the UI. Every field is shown in its own place — never concatenated."""
@@ -176,7 +187,7 @@ class CardBuilder:
         facts = record.facts
         flags: list[Flag] = []
         if facts and facts.wave:
-            flags.append(Flag("Internship wave", "wave", WAVE_TITLE))
+            flags.append(Flag(WAVE_TAG, "wave", WAVE_TITLE))
         if facts and facts.russian_link:
             if record.group_no not in self._rules.russian_tag_hidden_groups:
                 flags.append(Flag(RUSSIAN_TAG, "ru"))
@@ -188,15 +199,15 @@ class CardBuilder:
                                                    if facts.it_accreditation is None else "")
             flags.append(Flag(text, kind, note))
         if record.informal_flag:
-            flags.append(Flag("Informal"))
+            flags.append(Flag(INFORMAL_TAG))
         if facts and record.primary_raw_id in self._email_only_ids:
-            flags.append(Flag("E-mail only", "plain", EMAIL_ONLY_TITLE))
+            flags.append(Flag(EMAIL_ONLY_TAG, "plain", EMAIL_ONLY_TITLE))
         return flags
 
     def tag_values(self, record: VacancyRecord) -> list[tuple[str, str]]:
         tags = [flag.text for flag in self._flags(record)]
         if self._reports.get(record.id):
-            tags.append("Reported")
+            tags.append(REPORTED_TAG)
         return [(tag, tag) for tag in tags]
 
     def build(self, record: VacancyRecord) -> Card:
@@ -219,7 +230,7 @@ class CardBuilder:
             is_new=record.run_id == self._latest_run and record.user_status == "new",
             summary=_known(facts.summary_ru) if facts else "",
             flags=self._flags(record),
-            sources=self._links(record),
+            sources=source_links(record, self._sources, self._sender_icons),
             description=raw.full_text if raw else "",
             description_note=self._description_note(raw) if raw else "",
             user_status=record.user_status,
@@ -270,26 +281,26 @@ class CardBuilder:
             return f"≈ {format_rub(low).removesuffix(' ₽')}–{format_rub(high)}"
         return f"≈ {format_rub(low)}" if low is not None else f"≈ up to {format_rub(high)}"
 
-    def _links(self, record: VacancyRecord) -> list[SourceLink]:
-        sites: list[SourceLink] = []
-        channels: list[SourceLink] = []
-        seen: set[tuple[str, str]] = set()
-        link = record.facts.link if record.facts else ""
-        for source in record.sources:
-            key = (source.source_id, source.url)
-            if key in seen:
-                continue
-            seen.add(key)
-            config = self._sources.get(source.source_id)
-            name = config.name if config else source.source_id
-            kind = "telegram" if config and config.type == "telegram" else (
-                "email" if config and config.type == "email" else "site")
-            url = link if kind == "email" and link else source.url
-            icon = source.source_id
-            if kind == "email" and source.sender:
-                name, icon = source.sender, self._sender_icons.get(source.sender) or source.source_id
-            (channels if kind == "telegram" else sites).append(SourceLink(source.source_id, name, url, kind, icon))
-        return sites + channels
+def source_links(record: VacancyRecord, sources: dict[str, SourceConfig], icons: dict[str, str]) -> list[SourceLink]:
+    sites: list[SourceLink] = []
+    channels: list[SourceLink] = []
+    seen: set[tuple[str, str]] = set()
+    link = record.facts.link if record.facts else ""
+    for source in record.sources:
+        key = (source.source_id, source.url)
+        if key in seen:
+            continue
+        seen.add(key)
+        config = sources.get(source.source_id)
+        name = config.name if config else source.source_id
+        kind = "telegram" if config and config.type == "telegram" else (
+            "email" if config and config.type == "email" else "site")
+        url = link if kind == "email" and link else source.url
+        icon = source.source_id
+        if kind == "email" and source.sender:
+            name, icon = source.sender, icons.get(source.sender) or source.source_id
+        (channels if kind == "telegram" else sites).append(SourceLink(source.source_id, name, url, kind, icon))
+    return sites + channels
 
 
 def sender_icons(config: AppConfig) -> dict[str, str]:
@@ -571,6 +582,9 @@ def apply_filters(config: AppConfig, records: list[VacancyRecord], chosen: dict[
     for key, label, _ in fields:
         counts: dict[str, int] = defaultdict(int)
         labels: dict[str, str] = {}
+        if key == "tag":
+            counts.update(dict.fromkeys(VACANCY_TAGS, 0))
+            labels.update((tag, tag) for tag in VACANCY_TAGS)
         for record in records:
             for value, value_label in values[id(record)][key]:
                 counts[value] += 1
@@ -578,10 +592,15 @@ def apply_filters(config: AppConfig, records: list[VacancyRecord], chosen: dict[
         for value in chosen.get(key, set()) - counts.keys():
             counts[value], labels[value] = 0, value
         icons = sender_icons(config) if key == "source" else {}
-        options = [FilterOption(v, labels[v], n, v in chosen.get(key, set()),
+        if key == "source":
+            ordered = sorted(counts, key=lambda value: labels[value].lower())
+        else:
+            ordered = sorted(counts, key=lambda value: (
+                key == "tag" and value not in ACCREDITATION_TAGS, -counts[value], labels[value].lower(),
+            ))
+        options = [FilterOption(v, labels[v], counts[v], v in chosen.get(key, set()),
                                 (icons.get(labels[v], v.split(":", 1)[0]) if ":" in v else v) if key == "source" else "")
-                   for v, n in sorted(counts.items(), key=(lambda kv: labels[kv[0]].lower()) if key == "source"
-                                      else (lambda kv: (-kv[1], labels[kv[0]].lower())))]
+                   for v in ordered]
         if options:
             filters.append(Filter(key, label, options))
     kept = [r for r in records
@@ -834,16 +853,19 @@ def application_item(config: AppConfig, storage: Storage, application: Applicati
         status = f"Stopped at “{application.step}”"
     elif state == "cancelled":
         status = "Stopped"
-    else:  # done: what it became (green Applied, grey Not now)
-        status = "Applied" if application.kind == "apply" else "Not now"
+    else:
+        status = "Generated (Apply)" if application.kind == "apply" else "Generated (Not now)"
     if application.kind == "not_now" and state != "done":
         status = f"Not now · {status}"
+    links = source_links(record, {s.id: s for s in config.sources.sources}, sender_icons(config)) if record else []
+    sources = [link for link in links if link.url.lower().startswith(("https://", "http://"))]
     return {
         "id": application.id, "vacancy_id": application.vacancy_id, "generation": application.generation,
         "vacancy_status": record.user_status if record else None,
         "card_url": _card_url(record),
         "title": (record.facts.display_title if record and record.facts else "") or (record.title if record else "?"),
         "employer": record.employer if record else "",
+        "sources": sources,
         "state": state, "active": application.state.active, "status": status,
         "error": application.error, "warning": application.warning,
         "has_pdf": bool(not manual and application.pdf_path and Path(application.pdf_path).exists()),

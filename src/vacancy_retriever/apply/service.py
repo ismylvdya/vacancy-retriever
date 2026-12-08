@@ -220,12 +220,14 @@ def create_application_service(config: AppConfig, storage: Storage) -> Applicati
     skill = ResumeSkill(config.resolve_path(resume.skill_dir),
                         config.resolve_path(resume.tex_bin_dir) if resume.tex_bin_dir else None,
                         config.paths.root / ".cache" / "tectonic")
-    llm = config.llm
-    sdk = llm.claude_sdk.model_copy(update={"effort": resume.effort, "thinking": None})
-    model = llm.stage_models.resume or llm.stage_models.scoring
-    writer = MaterialsWriter(create_provider(config, sdk), model, skill, storage.llm_calls, resume.max_skills,
-                             skills_model=llm.stage_models.scoring)
-    services = ApplyServices(DossierBuilder(config, storage), vault, create_drive(config), writer, skill,
+    def make_writer() -> MaterialsWriter:
+        current = AppConfig(config.paths)
+        llm = current.llm
+        sdk = llm.claude_sdk.model_copy(update={"effort": current.apply.resume.effort, "thinking": None})
+        return MaterialsWriter(create_provider(current, sdk, resume=True), llm.stage_models.resume or llm.stage_models.scoring,
+                               skill, storage.llm_calls, resume.max_skills, skills_model=llm.stage_models.scoring)
+
+    services = ApplyServices(DossierBuilder(config, storage), vault, create_drive(config), make_writer, skill,
                              config.resolve_path(resume.output_dir), apply.drive.folder_name)
     pipeline = ApplicationPipeline(storage, services, apply.retry_minutes)
     worker = ApplicationWorker(storage.applications, pipeline)

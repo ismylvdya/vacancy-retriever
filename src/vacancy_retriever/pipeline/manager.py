@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import logging
 import threading
+from copy import copy
 from typing import Any
 
 from ..config import AppConfig
@@ -113,7 +114,9 @@ class RunManager:
         }
 
     def _pipeline(self) -> Pipeline:
-        return Pipeline(self.config, self.storage, lambda: create_provider(self.config), self.progress,
+        config = copy(self.config)
+        config.llm  # pin the LLM configuration for the lifetime of this run
+        return Pipeline(config, self.storage, lambda: create_provider(config), self.progress,
                         self._cancel, notifier=notify)
 
     def _execute(self, options: RunOptions) -> None:

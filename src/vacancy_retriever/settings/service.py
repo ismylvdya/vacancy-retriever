@@ -6,6 +6,7 @@ import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import Lock
 from typing import Any
 
 import yaml
@@ -14,9 +15,11 @@ from pydantic import BaseModel, ValidationError
 from ..collectors.egress import Egress, EgressError
 from ..collectors.linkedin_guest import create_egress
 from ..config import ApplyConfig, AppConfig, LlmConfig, MailConfig, Rules, SourcesFile
+from ..llm.base import LlmError
+from ..llm.subscription import connect_subscription
 from ..scoring.engine import ScoringEngine
 from ..scoring.facts import VacancyFacts
-from .schema import CONFIG_FILES, KINDS, SECTIONS, Field, all_fields
+from .schema import CONFIG_FILES, KINDS, SECTIONS, SUBSCRIPTION_MODEL_DEFAULTS, Field, all_fields
 from .yaml_patch import PatchError, YamlDocument
 
 MODELS: dict[str, type[BaseModel]] = {"rules": Rules, "sources": SourcesFile, "mail": MailConfig, "llm": LlmConfig,
@@ -56,6 +59,7 @@ class SettingsService:
     def __init__(self, config: AppConfig, egress_factory: Callable[[AppConfig], Egress | None] = create_egress):
         self._config = config
         self._egress_factory = egress_factory
+        self._save_lock = Lock()
 
     def _path(self, file: str) -> Path:
         return self._config.paths.config / f"{file}.yaml"
@@ -66,7 +70,16 @@ class SettingsService:
     # ---------- reading
     def snapshot(self) -> dict[str, Any]:
         docs = self._documents()
-        values = {f.id: _plain(docs[f.file].get(f.path)) for f in all_fields().values()}
+        values = {}
+        for f in all_fields().values():
+            if f.provider:
+                models = self._config.llm.models.get(f.provider)
+                configured = models.model_dump(exclude_none=True) if models else SUBSCRIPTION_MODEL_DEFAULTS[f.provider]
+                task = f.path.rsplit(".", 1)[1]
+                fallback = "scoring" if task == "resume" else "dedup"
+                values[f.id] = configured.get(task) or configured[fallback]
+            else:
+                values[f.id] = _plain(docs[f.file].get(f.path))
         rules = self._config.rules
         categories = [{"key": key, "label": rule.label, "kind": rule.kind, "base": rule.base, "cap": rule.cap,
                        "drop_reason": rule.drop_reason or ""} for key, rule in rules.categories.items()]
@@ -81,10 +94,19 @@ class SettingsService:
 
     # ---------- writing
     def save(self, changes: dict[str, Any]) -> SaveResult:
-        docs, touched = self._apply(changes)
-        for name in touched:
-            self._replace(name, docs[name].text)
-        return SaveResult(sorted(touched), "rules" in touched)
+        with self._save_lock:
+            docs, touched = self._apply(changes)
+            if "llm:provider" in changes:
+                current = docs["llm"].get("provider")
+                if current != self._config.llm.provider:
+                    new_config = LlmConfig.model_validate(yaml.safe_load(docs["llm"].text))
+                    try:
+                        connect_subscription(new_config, self._config.paths)
+                    except LlmError as exc:
+                        raise SettingsError({"llm:provider": str(exc)}) from exc
+            for name in touched:
+                self._replace(name, docs[name].text)
+            return SaveResult(sorted(touched), "rules" in touched)
 
     def _replace(self, name: str, text: str) -> None:
         path = self._path(name)
@@ -139,7 +161,11 @@ class SettingsService:
         for field_id, raw in changes.items():
             try:
                 file, path, value = self._resolve(field_id, raw)
-                docs[file].set(path, value)
+                field = all_fields().get(field_id)
+                provider = value if field_id == "llm:provider" else getattr(field, "provider", None)
+                if provider in SUBSCRIPTION_MODEL_DEFAULTS and docs["llm"].get(f"models.{provider}") is None:
+                    docs["llm"].set(f"models.{provider}", SUBSCRIPTION_MODEL_DEFAULTS[provider], allow_missing=True)
+                docs[file].set(path, value, allow_missing=bool(field and field.provider))
                 touched.add(file)
             except (PatchError, ValueError) as exc:
                 problems[field_id] = str(exc)
@@ -239,6 +265,10 @@ def _coerce(f: Field, raw: Any) -> Any:
             raise ValueError(f"must be between {low:g} and {high:g}" if high is not None else f"must be at least {low:g}")
         return int(number) if number.is_integer() else number
     if f.kind == "choice":
+        if not isinstance(raw, str):
+            raise ValueError("must be a choice")
+        if f.disabled_options and raw in f.disabled_options:
+            raise ValueError("this provider is disabled in Settings")
         if f.options and raw not in {v for v, _ in f.options}:
             raise ValueError("not one of the choices")
         return str(raw)

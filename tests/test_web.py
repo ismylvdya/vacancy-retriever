@@ -121,7 +121,8 @@ def test_old_tabs_redirect_to_statistics(client):
 
 def test_statistics_runs_show_tokens_without_api_costs(client):
     page = client.get("/statistics?view=runs").text
-    assert "Tokens (sdk-python)" in page
+    assert ">Tokens</span>" in page
+    assert "Vacancy scoring" in page and "claude-haiku-5-5" in page
     assert "9,810" in page, "tokens of the run: 10 + 500 + 9000 + 300"
     assert "via API" not in page and "Evaluation" not in page
 
@@ -129,7 +130,7 @@ def test_statistics_runs_show_tokens_without_api_costs(client):
 def test_statistics_sources_have_no_runs_table(client):
     page = client.get("/statistics").text
     assert "State after the latest run" in page
-    assert "Tokens (sdk-python)" not in page
+    assert "LLM step" not in page
 
 
 def test_salary_without_numbers_is_not_shown():
@@ -414,7 +415,8 @@ def test_statistics_applies_tab(client):
     storage.llm_calls.record(LlmCallRecord(None, "resume", "claude_sdk", "claude-sonnet-5-5", 1, 9000, 1200, 0, 0,
                                            True, 41.0, application_id=app.id))
     page = client.get("/statistics?view=applies").text
-    assert "Junior Data Scientist" in page and "CV + letter (Claude) 41s" in page and "10,200" in page
+    assert "Junior Data Scientist" in page and "CV + letter 41s" in page and "10,200" in page
+    assert "CV and cover letter · claude-sonnet-5-5" in page
 
 
 def test_linkedin_description_share_in_statistics(client):

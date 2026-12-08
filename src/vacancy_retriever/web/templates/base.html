@@ -69,7 +69,7 @@
     </ol>
     <div class="progress-track"><div class="progress-bar" id="progress-bar" style="width: {{ status.percent or 0 }}%"></div></div>
     <div class="source-strip" id="source-strip"></div>
-    <div class="progress-text"><span id="progress-percent">{{ (status.percent or 0) | round | int }}%</span><span id="progress-phase"></span></div>
+    <div class="progress-text"><span id="progress-percent">{{ (status.percent or 0) | round | int }}%</span><span id="progress-phase">{{ status.current or status.message or status.phase or "" }}</span></div>
   </div>
   <div class="notice" id="notice" hidden></div>
 </header>

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 import os
 import shutil
 import sys
@@ -11,6 +12,15 @@ from typing import Any
 
 from ..config import CodexCliSettings
 from .base import LlmError, LlmProvider, LlmResponse, LlmUsage, parse_json_object
+
+log = logging.getLogger(__name__)
+
+
+def subscription_env() -> dict[str, str]:
+    env = {k: v for k, v in os.environ.items() if k not in {"OPENAI_API_KEY", "CODEX_API_KEY"}}
+    if sys.platform == "darwin" and not env.get("SSL_CERT_FILE") and Path("/etc/ssl/cert.pem").is_file():
+        env.setdefault("CODEX_CA_CERTIFICATE", "/etc/ssl/cert.pem")
+    return env
 
 
 def resolve_cli(configured: str | None) -> str | None:
@@ -27,20 +37,17 @@ def resolve_cli(configured: str | None) -> str | None:
 class CodexCliProvider(LlmProvider):
     name = "codex_cli"
 
-    def __init__(self, settings: CodexCliSettings, cwd: Path, resume_model: str | None):
+    def __init__(self, settings: CodexCliSettings, cwd: Path, *, resume: bool = False):
         self.settings = settings
         self.cwd = cwd
-        self.resume_model = resume_model
+        self.resume = resume
 
     async def complete_json(self, system: str, user: str, model: str,
                             schema: dict[str, Any] | None = None) -> LlmResponse:
         cli = resolve_cli(self.settings.cli_path)
         if not cli:
             raise LlmError("Codex CLI not found. Set codex_cli.cli_path in llm.yaml.", "auth", False)
-        effort = self.settings.resume_effort if model == self.resume_model else self.settings.effort
-        env = {k: v for k, v in os.environ.items() if k not in {"OPENAI_API_KEY", "CODEX_API_KEY"}}
-        if sys.platform == "darwin" and not env.get("SSL_CERT_FILE") and Path("/etc/ssl/cert.pem").is_file():
-            env.setdefault("CODEX_CA_CERTIFICATE", "/etc/ssl/cert.pem")
+        effort = self.settings.resume_effort if self.resume else self.settings.effort
         self.cwd.mkdir(parents=True, exist_ok=True)
         args = [cli, "exec", "--ignore-user-config", "--skip-git-repo-check", "--ephemeral",
                 "--sandbox", "read-only", "--disable", "shell_tool", "--disable", "unified_exec",
@@ -53,7 +60,7 @@ class CodexCliProvider(LlmProvider):
         if schema:
             payload["response_schema"] = schema
         try:
-            proc = await asyncio.create_subprocess_exec(*args, cwd=self.cwd, env=env,
+            proc = await asyncio.create_subprocess_exec(*args, cwd=self.cwd, env=subscription_env(),
                         stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         except OSError as exc:
             raise LlmError(f"Cannot launch Codex: {exc}", retryable=False) from exc
@@ -97,8 +104,28 @@ class CodexCliProvider(LlmProvider):
                 raise LlmError(message, "network")
             raise LlmError(message)
         try:
-            data = parse_json_object(text)
+            data = self._parse_reply(text, user, schema, model)
         except LlmError as exc:
             exc.usage, exc.raw_text = usage, text
             raise
         return LlmResponse(data, usage, text, auth_source="chatgpt")
+
+    @staticmethod
+    def _parse_reply(text: str, user: str, schema: dict[str, Any] | None, model: str) -> dict[str, Any]:
+        try:
+            return parse_json_object(text)
+        except LlmError:
+            # Codex sometimes finishes every vacancy record but omits the two outer delimiters.
+            item_fields = (schema or {}).get("properties", {}).get("results", {}).get("items", {}).get("properties", {})
+            if "vacancies" in item_fields and text.rstrip().endswith("}"):
+                try:
+                    repaired = json.loads(text.rstrip() + "]}")
+                    entries = repaired["results"]
+                    actual = [entry["input_id"] for entry in entries if isinstance(entry["vacancies"], list)]
+                    expected = [entry["input_id"] for entry in json.loads(user)]
+                    if len(entries) == len(actual) and sorted(actual) == sorted(expected):
+                        log.info("Codex %s: closed the scoring JSON envelope for %d complete items", model, len(actual))
+                        return repaired
+                except (ValueError, KeyError, TypeError):
+                    pass
+            raise

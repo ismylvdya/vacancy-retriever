@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 
 CLI_FALLBACKS = ("/opt/homebrew/bin/claude", "/usr/local/bin/claude", "~/.local/bin/claude", "~/.claude/local/claude")
 _LIMIT_MARKERS = ("usage limit", "rate limit", "limit reached", "credit balance", "overloaded", "quota")
-_AUTH_MARKERS = ("not logged in", "/login", "authentication", "invalid api key", "oauth")
+_AUTH_MARKERS = ("not logged in", "/login", "authentication", "invalid api key", "oauth", "disabled claude subscription access")
 
 
 # Variables that would switch the CLI away from the user's own subscription login (API key, another

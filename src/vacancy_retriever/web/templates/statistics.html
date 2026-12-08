@@ -17,7 +17,7 @@
 <div class="segmented" role="tablist">
   <a href="/statistics" class="seg {{ 'on' if view == 'sources' }}">Sources</a>
   <a href="/statistics?view=runs" class="seg {{ 'on' if view == 'runs' }}">Runs<span class="count">{{ runs | length }}</span></a>
-  <a href="/statistics?view=applies" class="seg {{ 'on' if view == 'applies' }}" title="“▶” Apply and Not now: steps, Claude calls, tokens">Applies<span class="count">{{ applies_count }}</span></a>
+  <a href="/statistics?view=applies" class="seg {{ 'on' if view == 'applies' }}" title="“▶” Apply and Not now: steps, LLM calls, tokens">Applies<span class="count">{{ applies_count }}</span></a>
 </div>
 </div>
 
@@ -67,9 +67,9 @@
 {% elif view == 'applies' %}
 <section class="group">
   <div class="card-head">
-    <div class="section-head"><h2>Applies</h2><span class="sub">“▶” Apply and Not now — time of every step, Claude calls and tokens</span></div>
+    <div class="section-head"><h2>Applies</h2><span class="sub">“▶” Apply and Not now — time of every step, LLM calls and tokens</span></div>
     <div class="col-head hsync" data-hsync="applies"><table class="table apply-table">{{ apply_cols() }}
-      <thead><tr><th>Started</th><th>Vacancy</th><th>Kind</th><th>State</th><th class="r">Time</th><th>Steps</th><th class="r">Claude calls</th><th class="r">Tokens</th><th class="r">±% of 5h Pro Limit</th></tr></thead>
+      <thead><tr><th>Started</th><th>Vacancy</th><th>Kind</th><th>State</th><th class="r">Time</th><th>Steps</th><th class="r">LLM calls</th><th class="r">Tokens</th><th class="r">±% of 5h Pro Limit</th></tr></thead>
     </table></div>
   </div>
   <div class="hsync hsync-body" data-hsync="applies"><table class="table apply-table">{{ apply_cols() }}
@@ -82,7 +82,7 @@
         <td class="nw"><span class="status s-{{ a.state }}">{{ a.state }}</span></td>
         <td class="r muted">{% if a.seconds is not none %}{{ a.seconds }} s{% else %}—{% endif %}</td>
         <td class="muted small">{{ a.steps or '—' }}</td>
-        <td class="r">{{ a.calls }}{% if a.failed %} <span class="alert">({{ a.failed }} failed)</span>{% endif %}{% if a.models %}<div class="muted small">{{ a.models }}</div>{% endif %}</td>
+        <td class="r">{{ a.calls }}{% if a.failed %} <span class="alert">({{ a.failed }} failed)</span>{% endif %}{% for step in a.llm_steps %}<div class="muted small" title="{{ step.provider }}">{{ step.stage }} · {{ step.model }}</div>{% endfor %}</td>
         <td class="r">{{ "{:,}".format(a.tokens) }}</td>
         <td class="r">{% if a.limit_share is not none %}{{ a.limit_share }}%{% else %}—{% endif %}</td>
       </tr>
@@ -92,7 +92,7 @@
 </section>
 {% else %}
 <section class="group">
-  <div class="card-head table-head"><div class="hsync" data-hsync="runs"><div class="cells run-row stats-row runs-head"><span>Started</span><span>Status</span><span class="r">Duration</span><span class="r" title="New posts, letters and cards collected by all sources">Parsed</span><span class="r" title="Vacancies of this run that went to the feed">To feed</span><span class="r" title="Downloaded by the app itself: sites, Telegram previews, mail, job API (Claude CLI traffic is not visible to the app)">Network, MB</span><span class="r">Tokens (sdk-python)</span><span class="r" title="Run tokens / pro_5h_limit_tokens of config/llm.yaml">±% of 5h Pro Limit by COEF</span><span class="r" title="From what Claude reports after every call: the 5-hour limit used at the end of the run minus just before it (≥ — the start is not known). Runs before 31.10.2026: the share typed by hand from claude.ai → Usage">% of 5h from CLAUDE</span><span>Problems</span></div></div></div>
+  <div class="card-head table-head"><div class="hsync" data-hsync="runs"><div class="cells run-row stats-row runs-head"><span>Started</span><span>Status</span><span class="r">Duration</span><span class="r" title="New posts, letters and cards collected by all sources">Parsed</span><span class="r" title="Vacancies of this run that went to the feed">To feed</span><span class="r" title="Downloaded by the app itself: sites, Telegram previews, mail, job API (subscription CLI traffic is not visible to the app)">Network, MB</span><span class="r">Tokens</span><span class="r" title="Run tokens / pro_5h_limit_tokens of config/llm.yaml">±% of 5h Pro Limit by COEF</span><span class="r" title="From what Claude reports after every call: the 5-hour limit used at the end of the run minus just before it (≥ — the start is not known). Runs before 31.10.2026: the share typed by hand from claude.ai → Usage">% of 5h from CLAUDE</span><span>Problems</span></div></div></div>
   <div class="runs">
   {% for run in runs %}
     {% set t = data.per_run.get(run.id) %}
@@ -109,6 +109,16 @@
         <span class="r">{% if t and t.measured %}{{ '≥ ' if t.measured[1] }}{{ t.measured[0] }}%{% elif run.real_limit_pct is not none %}<span title="Typed by hand from claude.ai → Usage (before 31.10.2026)">{{ '%g' | format(run.real_limit_pct) }}%</span>{% else %}—{% endif %}</span>
         <span class="problem">{% if run.problems %}<span class="alert">{{ run.problems }} source problems</span>{% endif %}{% if t and t.failed %}<span class="alert">{{ t.failed }} LLM calls failed</span>{% endif %}{% if run.summary.llm_error %}<span class="alert">LLM: {{ run.summary.llm_error[:90] }}</span>{% endif %}</span>
       </div></div></summary>
+      {% if t and t.steps %}
+      <table class="table">
+        <thead><tr><th>LLM step</th><th>Provider</th><th>Model</th><th class="r">Calls</th><th class="r">Failed</th></tr></thead>
+        <tbody>
+          {% for step in t.steps %}
+          <tr><td>{{ step.stage }}</td><td>{{ step.provider }}</td><td>{{ step.model }}</td><td class="r">{{ step.calls }}</td><td class="r">{{ step.failed }}</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
       <div class="run-sources">{{ sources_table(run.rows, "run-" ~ run.id, False) }}</div>
     </details>
   {% else %}<p class="muted pad">No runs yet.</p>{% endfor %}

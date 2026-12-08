@@ -351,8 +351,8 @@ Processed → Skipped. *Report* — окно жалобы на оценку (м�
   первого прогона RVC Global), `error`, `not_configured` (нет пароля почты — это не ошибка), `disabled`.
   **Тревожные признаки (подсвечены):** HTTP 403 / 429, Captcha, Cloudflare challenge, Redirect to login,
   «Source showed nothing (usually it does)». Это значит, что сайт начал блокировать или сменил вёрстку.
-- *Runs* — история прогонов: Started, Status, Duration, New, Tokens (sdk-python), ±% of 5h Pro Limit, Problems.
-  Строка раскрывается в таблицу по источникам. Процент лимита подписки программно недоступен — колонка считает
+- *Runs* — история прогонов: Started, Status, Duration, New, Tokens, ±% of 5h Pro Limit, Problems.
+  Строка раскрывается в таблицы по источникам и по моделям для каждого LLM-этапа. Процент лимита подписки программно недоступен — колонка считает
   токены прогона / `claude_sdk.pro_5h_limit_tokens` из `llm.yaml` (откалибровано по claude.ai → Settings → Usage).
   Подробности по каждому вызову — в `data/token_log.jsonl`.
 Если появилось «⚠ Claude CLI reported auth source …» — CLI пошёл не через подписку, а через платный ключ
@@ -360,12 +360,12 @@ Processed → Skipped. *Report* — окно жалобы на оценку (м�
 
 ## 9. Как сменить LLM
 
-По умолчанию включён `codex_cli` с подпиской ChatGPT. Модели этапов заданы в `models.codex_cli` файла `config/llm.yaml`. Возврат на Claude — выбрать `claude_sdk` и перезапустить приложение. Подробности в [OPENAI.md](OPENAI.md).
+В **Settings → LLM** выберите **Codex (ChatGPT)** или **Claude (Agent SDK)**. Приложение проверит вход через CLI
+и при необходимости запустит авторизацию. Настройки применяются сразу к следующим запускам Run и новым задачам Apply.
+Наборы моделей для каждого провайдера сохраняются отдельно.
 
-Вся смена — в `config/llm.yaml` (+ ключ в `config/.env` для API). Код менять не нужно.
-
-**(а) Другая модель Claude по подписке.** В `models.claude_sdk` поменяйте `scoring: haiku` на `sonnet`
-(точнее, в ~8 раз дороже для лимита — см. EVAL.md). Для Sonnet/Opus очистите `claude_sdk.thinking:`.
+Пункты платного API в Settings недоступны. При ручной настройке API провайдер и модели задаются в
+`config/llm.yaml`, ключ берётся из `config/.env`. Для Codex см. [OPENAI.md](OPENAI.md).
 
 **(б) Платный API Anthropic.**
 1. Аккаунт и ключ: https://console.anthropic.com → Settings → **API Keys** → Create Key.

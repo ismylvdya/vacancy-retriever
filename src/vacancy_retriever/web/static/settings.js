@@ -13,6 +13,8 @@ const Settings = (() => {
   let fitPreview = null;
   let previewTimer = null;
   let reloadOnClose = false;
+  let saving = false;
+  const providerId = "llm:provider";
 
   const kindLabel = (kind) => (snapshot.kinds.find((k) => k.value === kind) || { label: kind }).label;
 
@@ -46,7 +48,7 @@ const Settings = (() => {
     switch (field.kind) {
       case "toggle": return toggle(id, current);
       case "stars": return stars(id, current, { nullable: field.nullable || id.endsWith("max_stars") });
-      case "choice": return choice(id, current, field.options);
+      case "choice": return choice(id, current, field.options, id === providerId || !!field.provider, field.label);
       case "chips": return chips(id, current || [], field.options);
       case "categories": return categoryOrder(id, current || []);
       case "number": return number(id, current, field);
@@ -81,21 +83,27 @@ const Settings = (() => {
     return box;
   }
 
-  function choice(id, current, options) {
+  function choice(id, current, options, immediate = false, label = "") {
+    const selected = (next) => immediate
+      ? applyLlm(id, next, options.find((option) => option.value === next).label, label)
+      : change(id, next, { rerender: true });
     if (options.length <= 5) {
       const seg = el("div", "segmented compact");
-      options.forEach((o) => {
+      const choices = current && !options.some((option) => option.value === current)
+        ? [...options, { value: current, label: current, disabled: true }] : options;
+      choices.forEach((o) => {
         const b = el("button", `seg${o.value === current ? " on" : ""}`, o.label);
         b.type = "button";
         b.setAttribute("aria-pressed", String(o.value === current));
-        b.addEventListener("click", () => change(id, o.value, { rerender: true }));
+        b.disabled = !!o.disabled || (immediate && saving);
+        b.addEventListener("click", () => selected(o.value));
         seg.append(b);
       });
       return seg;
     }
     const select = el("select", "input");
-    options.forEach((o) => { const opt = el("option", "", o.label); opt.value = o.value; opt.selected = o.value === current; select.append(opt); });
-    select.addEventListener("change", () => change(id, select.value));
+    options.forEach((o) => { const opt = el("option", "", o.label); opt.value = o.value; opt.selected = o.value === current; opt.disabled = !!o.disabled; select.append(opt); });
+    select.addEventListener("change", () => selected(select.value));
     return select;
   }
 
@@ -469,7 +477,7 @@ const Settings = (() => {
     if (s.fields.length) {
       const fields = el("div", "rows");
       if (s.widget === "fit") fields.append(el("h3", "rows-title", "Penalties"));
-      s.fields.forEach((f) => fields.append(row(f)));
+      s.fields.filter((f) => !f.provider || f.provider === value(providerId)).forEach((f) => fields.append(row(f)));
       card.append(fields);
     }
     s.groups.forEach((g) => {
@@ -513,6 +521,7 @@ const Settings = (() => {
     discard.addEventListener("click", () => { draft = new Map(); problems = {}; fitPreview = null; render(); });
     const save = el("button", "btn primary", "Save");
     save.type = "button";
+    save.disabled = saving;
     save.addEventListener("click", saveDraft);
     bar.append(discard, save);
     return bar;
@@ -522,7 +531,7 @@ const Settings = (() => {
     const bar = $("settings-savebar");
     if (!bar) return;
     bar.hidden = draft.size === 0;
-    const invalid = Object.keys(problems).length;
+    const invalid = Object.keys(problems).filter((id) => draft.has(id) || !id.startsWith("llm:")).length;
     bar.querySelector(".savebar-text").textContent = invalid
       ? `${invalid} value${invalid > 1 ? "s" : ""} to fix`
       : `${draft.size} unsaved change${draft.size > 1 ? "s" : ""}`;
@@ -544,7 +553,39 @@ const Settings = (() => {
     }, 250);
   }
 
+  async function applyLlm(id, next, name, label) {
+    if (saving || same(next, original(id))) return;
+    saving = true;
+    delete problems[id];
+    render();
+    if (id === providerId) toast(`Connecting to ${name}…`);
+    try {
+      const response = await fetch("/api/settings", {
+        method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ changes: { [id]: next } }),
+      });
+      const data = await response.json();
+      if (!response.ok) {
+        problems[id] = data.problems?.[id] || data.detail || `HTTP ${response.status}`;
+        toast(problems[id]);
+        return;
+      }
+      snapshot = data.settings;
+      const timing = data.run_active ? " Applies to the next Run." : "";
+      toast(id === providerId ? `Connected to ${name}.${timing}` : `${label}: ${name} applied.${timing}`);
+    } catch (e) {
+      problems[id] = e.message;
+      toast(e.message);
+    } finally {
+      saving = false;
+      render();
+    }
+  }
+
   async function saveDraft() {
+    if (saving) return;
+    saving = true;
+    render();
     try {
       const response = await fetch("/api/settings", {
         method: "POST", headers: { "Content-Type": "application/json" },
@@ -571,6 +612,10 @@ const Settings = (() => {
         toast("Saved");
       }
     } catch (e) { toast(e.message); }
+    finally {
+      saving = false;
+      render();
+    }
   }
 
   async function show() {

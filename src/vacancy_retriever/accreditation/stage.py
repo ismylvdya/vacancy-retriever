@@ -151,6 +151,7 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
         cached = resolver.cached(list(queries))
         asking = [q for k, q in queries.items() if resolver.needs_llm(cached.get(k), recheck_unknown)][: settings.max_employers_per_run]
         if asking and caller is not None:
+            on_progress(f"Identifying employers for IT accreditation · {model}")
             batches = resolver.batches(asking)
             summary.employers_asked = len(asking)
             results = run_jobs([lambda b=b: resolver.resolve(b) for b in batches], config.llm.max_concurrency,

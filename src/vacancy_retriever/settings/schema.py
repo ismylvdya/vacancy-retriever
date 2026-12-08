@@ -27,6 +27,8 @@ class Field:
     step: float | None = None
     nullable: bool = False    # an empty number = «no limit» (written as null)
     options: tuple[tuple[str, str], ...] = ()  # (value, label) for choice / chips with a fixed set
+    disabled_options: tuple[str, ...] = ()
+    provider: str | None = None
 
     @property
     def id(self) -> str:
@@ -35,7 +37,7 @@ class Field:
     def as_dict(self) -> dict[str, Any]:
         data = asdict(self)
         data["id"] = self.id
-        data["options"] = [{"value": v, "label": label} for v, label in self.options]
+        data["options"] = [{"value": v, "label": label, "disabled": v in self.disabled_options} for v, label in self.options]
         return data
 
 
@@ -57,7 +59,22 @@ class Section:
 GRADES = (("intern", "Intern"), ("junior", "Junior"), ("middle", "Middle"), ("senior", "Senior"), ("lead", "Lead"))
 KINDS = (("it", "IT / data"), ("manual", "Hands-on"), ("other", "Other"), ("drop", "Skipped"), ("hidden", "Not a vacancy"))
 EFFORT = (("low", "Low"), ("medium", "Medium"), ("high", "High"))
-CLAUDE_MODELS = (("haiku", "Haiku"), ("sonnet", "Sonnet"), ("opus", "Opus"))
+CLAUDE_MODELS = (("opus", "Opus"), ("sonnet", "Sonnet"), ("haiku", "Haiku"))
+CODEX_MODELS = (("gpt-6.2-sol", "Sol"), ("gpt-6.1-terra", "Terra"), ("gpt-6-luna", "Luna"))
+PROVIDERS = (("claude_sdk", "Claude (Agent SDK)"), ("codex_cli", "Codex (ChatGPT)"),
+             ("anthropic_api", "Anthropic API"), ("openai_api", "OpenAI API"))
+API_PROVIDERS = ("anthropic_api", "openai_api")
+SUBSCRIPTION_MODEL_DEFAULTS = {
+    "claude_sdk": {"scoring": "sonnet", "dedup": "haiku", "resume": "sonnet"},
+    "codex_cli": {"scoring": "gpt-6.2-sol", "dedup": "gpt-6.1-terra", "resume": "gpt-6.2-sol"},
+}
+MODEL_TASKS = (("scoring", "Facts from vacancies"), ("mail", "Mail sorting"), ("dedup", "Similar vacancies"),
+               ("accreditation", "IT accreditation"), ("resume", "CV and cover letter"))
+MODEL_FIELDS = tuple(
+    Field("llm", f"models.{provider}.{task}", "choice", label, options=models, provider=provider)
+    for provider, models in (("claude_sdk", CLAUDE_MODELS), ("codex_cli", CODEX_MODELS))
+    for task, label in MODEL_TASKS
+)
 
 
 def _penalty(path: str, label: str, help_: str) -> Field:
@@ -188,14 +205,10 @@ SECTIONS: tuple[Section, ...] = (
     ),
     Section(
         "llm", "LLM",
-        "Subscription CLI or API provider and models by task.",
+        "Choose a subscription and the model for each task. Changes apply to new work as soon as they are saved.",
         fields=(
-            Field("llm", "provider", "choice", "Active provider", "Restart Vacancy Retriever after switching.", options=(
-                ("codex_cli", "Codex (ChatGPT)"), ("claude_sdk", "Claude Code"),
-                ("openai_api", "OpenAI API"), ("anthropic_api", "Anthropic API"))),
-            Field("llm", "models.claude_sdk.scoring", "choice", "Claude · Facts from vacancies", options=CLAUDE_MODELS),
-            Field("llm", "models.claude_sdk.dedup", "choice", "Claude · Same vacancy?", options=CLAUDE_MODELS),
-            Field("llm", "models.claude_sdk.resume", "choice", "Claude · CV and cover letter", options=CLAUDE_MODELS),
+            Field("llm", "provider", "choice", "Active provider", options=PROVIDERS, disabled_options=API_PROVIDERS),
+            *MODEL_FIELDS,
             Field("llm", "batch_size", "number", "Vacancies per request", min=1, max=30, step=1),
             Field("llm", "max_concurrency", "number", "Requests at once", "Each CLI request starts a process.",
                   min=1, max=4, step=1),
@@ -211,7 +224,7 @@ SECTIONS: tuple[Section, ...] = (
             Field("apply", "enabled", "toggle", "“▶” sends vacancies to the sidebar for Generate"),
             Field("apply", "start_delay_seconds", "number", "Wait before starting (time to Undo)", unit="s",
                   min=0, max=60, step=1),
-            Field("apply", "retry_minutes", "number", "Retry after a Claude limit in", unit="min", min=5, max=300, step=5),
+            Field("apply", "retry_minutes", "number", "Retry after a subscription limit in", unit="min", min=5, max=300, step=5),
             Field("apply", "resume.effort", "choice", "Effort for the CV and letter", options=EFFORT),
             Field("apply", "drive.enabled", "toggle", "Google Drive folder"),
         ),

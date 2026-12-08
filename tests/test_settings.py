@@ -149,3 +149,44 @@ def test_settings_api_saves_and_recalculates(own_config):
         assert good.status_code == 200 and good.json()["recalculated"] == {"total": 0, "changed": 0}
         assert good.json()["settings"]["values"]["rules:max_age_days"] == 21
     storage.db.close()
+
+
+def test_provider_switch_and_models_apply_without_restarting(own_config, monkeypatch):
+    connected = []
+    monkeypatch.setattr("vacancy_retriever.settings.service.connect_subscription",
+                        lambda config, paths: connected.append(config.provider))
+    storage = Storage.open(own_config.paths.default_db, own_config.paths.token_log)
+    try:
+        app = create_app(own_config, storage, port=PORT)
+        with TestClient(app, base_url=f"http://127.0.0.1:{PORT}") as client:
+            def save(changes):
+                return client.post("/api/settings", json={"changes": changes}, headers=ORIGIN)
+
+            codex = "llm:models.codex_cli.scoring"
+            claude = "llm:models.claude_sdk.scoring"
+            assert save({codex: "gpt-6-luna"}).status_code == 200
+            assert save({"llm:provider": "claude_sdk", claude: "opus"}).status_code == 200
+            assert own_config.llm.stage_models.scoring == "opus"
+            assert save({"llm:provider": "openai_api"}).status_code == 422
+            assert own_config.llm.provider == "claude_sdk"
+            response = save({"llm:provider": "codex_cli"})
+            assert response.status_code == 200
+            assert own_config.llm.stage_models.scoring == "gpt-6-luna"
+            assert connected == ["claude_sdk", "codex_cli"]
+            provider = next(s for s in response.json()["settings"]["sections"] if s["id"] == "llm")["fields"][0]
+            assert [item["value"] for item in provider["options"] if item["disabled"]] == ["anthropic_api", "openai_api"]
+    finally:
+        storage.db.close()
+
+
+def test_legacy_claude_config_can_switch_to_codex(own_config, monkeypatch):
+    path = own_config.paths.config / "llm.yaml"
+    text = path.read_text(encoding="utf-8").replace("provider: codex_cli", "provider: claude_sdk")
+    path.write_text("".join(line for line in text.splitlines(keepends=True)
+                            if not line.lstrip().startswith("codex_cli: {")), encoding="utf-8")
+    monkeypatch.setattr("vacancy_retriever.settings.service.connect_subscription", lambda config, paths: None)
+    settings = SettingsService(own_config)
+    key = "llm:models.codex_cli.scoring"
+    assert settings.snapshot()["values"][key] == "gpt-6.2-sol"
+    settings.save({"llm:provider": "codex_cli", key: "gpt-6.1-terra"})
+    assert own_config.llm.stage_models.scoring == "gpt-6.1-terra"

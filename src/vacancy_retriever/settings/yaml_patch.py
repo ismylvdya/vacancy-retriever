@@ -29,6 +29,8 @@ def yaml_scalar(value: Any) -> str:
         return "null"
     if isinstance(value, bool):
         return "true" if value else "false"
+    if isinstance(value, dict):
+        return json.dumps(value, ensure_ascii=False)
     if isinstance(value, int | float):
         return repr(value) if isinstance(value, float) else str(value)
     text = str(value)
@@ -100,11 +102,17 @@ class YamlDocument:
         key = self._key(node, last)
         return None if key is None else node[key]
 
-    def set(self, dotted: str, value: Any) -> None:
+    def set(self, dotted: str, value: Any, *, allow_missing: bool = False) -> None:
         node, last = self._resolve(parse_path(dotted))
         key = self._key(node, last)
         if key is None:
-            self._append_to_flow(node, last, value)
+            if allow_missing and isinstance(node, CommentedMap) and not node.fa.flow_style() and node:
+                line, col = node.lc.key(next(iter(node)))
+                lines = self._lines()
+                lines.insert(line, f"{' ' * col}{last}: {yaml_scalar(value)}\n")
+                self.text = "".join(lines)
+            else:
+                self._append_to_flow(node, last, value)
         else:
             current = node[key]
             line, col = node.lc.value(key)
@@ -189,4 +197,4 @@ class YamlDocument:
         else:
             raise PatchError("a multi-line flow mapping cannot be edited here")
         text_value = ("[" + ", ".join(yaml_scalar(v) for v in value) + "]") if isinstance(value, list) else yaml_scalar(value)
-        self._replace_span(line, i, i, f", {key}: {text_value}")
+        self._replace_span(line, i, i, f"{', ' if node else ''}{key}: {text_value}")

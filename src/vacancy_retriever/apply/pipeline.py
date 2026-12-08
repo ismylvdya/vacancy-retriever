@@ -9,6 +9,7 @@ import tempfile
 import time
 from urllib.parse import urlparse
 from abc import ABC, abstractmethod
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date, timedelta
 from functools import cached_property
@@ -168,7 +169,7 @@ class ApplyServices:
     builder: DossierBuilder
     vault: ObsidianVault | None
     drive: CloudFolders
-    writer: MaterialsWriter
+    writer: MaterialsWriter | Callable[[], MaterialsWriter]
     skill: ResumeSkill
     out_dir: Path  # where the CV PDF goes (apply.yaml → resume.output_dir, ~/Downloads)
     folder_name: str = "{employer} • {title} • {date} 🦆"  # apply.yaml → drive.folder_name; date of ▶, yyyy-mm-dd
@@ -196,9 +197,10 @@ class StepContext:
     def drive(self) -> CloudFolders:
         return self.services.drive
 
-    @property
+    @cached_property
     def writer(self) -> MaterialsWriter:
-        return self.services.writer
+        writer = self.services.writer
+        return writer() if callable(writer) else writer
 
     @property
     def skill(self) -> ResumeSkill:

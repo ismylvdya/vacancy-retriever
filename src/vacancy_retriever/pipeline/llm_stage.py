@@ -53,11 +53,14 @@ class LlmCaller:
         self._retries = retries
         self._failures_dir = failures_dir
         self.last_error: LlmError | None = None
+        self._terminal_error: LlmError | None = None
 
     async def call(self, stage: str, system: str, user: str, model: str, n_items: int,
                    schema: dict[str, Any] | None = None) -> LlmResponse:
         attempt = 0
         while True:
+            if self._terminal_error is not None:
+                raise self._terminal_error
             started = time.monotonic()
             try:
                 response = await self._provider.complete_json(system, user, model, schema)
@@ -69,6 +72,8 @@ class LlmCaller:
                              usage=exc.usage)
                 self._keep_reply(stage, exc)
                 self.last_error = exc
+                if self._provider.name == "codex_cli" and exc.kind in {"limit", "auth"}:
+                    self._terminal_error = exc
                 # A reply that is not JSON comes back the same for the same input: one more try, then the caller
                 # splits the batch (VacancyScorer.score) instead of repeating it.
                 limit = min(self._retries, 1) if exc.kind == "parse" else self._retries
@@ -97,19 +102,24 @@ class LlmCaller:
     def _record(self, stage: str, model: str, n_items: int, started: float, response: LlmResponse | None,
                 ok: bool, error: str | None = None, unknown: bool = False, usage: LlmUsage | None = None) -> None:
         usage = response.usage if response else usage
+        duration = time.monotonic() - started
+        used_model = (usage.model if usage and usage.model else model)
+        log.log(logging.INFO if ok else logging.WARNING,
+                "Run %s · %s · %s/%s · %d items · %.1fs · %s",
+                self._run_id, stage, self._provider.name, used_model, n_items, duration, "ok" if ok else error)
         self._calls.record(
             LlmCallRecord(
                 run_id=self._run_id,
                 stage=stage,
                 provider=self._provider.name,
-                model=(usage.model if usage and usage.model else model),
+                model=used_model,
                 n_items=n_items,
                 input_tokens=usage.input_tokens if usage else None,
                 output_tokens=usage.output_tokens if usage else None,
                 cache_read_tokens=usage.cache_read_tokens if usage else None,
                 cache_creation_tokens=usage.cache_creation_tokens if usage else None,
                 ok=ok,
-                duration_s=time.monotonic() - started,
+                duration_s=duration,
                 error=error,
                 tokens_unknown=unknown,
                 auth_source=response.auth_source if response else None,

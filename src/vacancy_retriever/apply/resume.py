@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import shutil
@@ -13,6 +14,8 @@ from typing import Any
 from ..llm.base import LlmError, LlmProvider
 from ..storage.llm_calls import LlmCallRecord, LlmCallRepository
 from .models import ApplyError, Materials, VacancyDossier
+
+log = logging.getLogger(__name__)
 
 CV_LINK_MARKER = "[ВСТАВИТЬ]"
 PLACEHOLDER = re.compile(r"\[ВСТАВИТЬ\]|(?:❗️?)+\s*ВСТАВИТЬ\s*(?:❗️?)+")
@@ -260,13 +263,18 @@ class MaterialsWriter:
     def _record(self, stage: str, model: str, started: float, response: Any, error: str | None,
                 application_id: int | None) -> None:
         usage = response.usage if response else None
+        model = (usage.model if usage else None) or model
+        duration = time.monotonic() - started
+        log.log(logging.INFO if error is None else logging.WARNING,
+                "Application %s · %s · %s/%s · %.1fs · %s",
+                application_id, stage, self._provider.name, model, duration, error or "ok")
         self._calls.record(LlmCallRecord(
-            run_id=None, stage=stage, provider=self._provider.name, model=(usage.model if usage else None) or model,
+            run_id=None, stage=stage, provider=self._provider.name, model=model,
             n_items=1, input_tokens=usage.input_tokens if usage else None,
             output_tokens=usage.output_tokens if usage else None,
             cache_read_tokens=usage.cache_read_tokens if usage else None,
             cache_creation_tokens=usage.cache_creation_tokens if usage else None,
-            ok=error is None, duration_s=time.monotonic() - started, error=error,
+            ok=error is None, duration_s=duration, error=error,
             tokens_unknown=not (usage and usage.known), auth_source=response.auth_source if response else None,
             application_id=application_id, five_hour=usage.five_hour if usage else None,
             seven_day=usage.seven_day if usage else None,

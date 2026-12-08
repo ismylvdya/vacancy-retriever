@@ -669,6 +669,25 @@ def model_label(model: str) -> str:
     return model
 
 
+LLM_STAGE_LABELS = {
+    "scoring": "Vacancy scoring", "scoring_email": "Email vacancy scoring", "mail": "Mail sorting",
+    "dedup": "Similar vacancies", "accreditation": "IT accreditation", "resume": "CV and cover letter",
+    "skills": "Skills", "letter": "Cover letter",
+}
+
+
+def _llm_steps(calls: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    grouped: dict[tuple[str, str, str], dict[str, Any]] = {}
+    for call in calls:
+        stage, provider, model = call["stage"], call["provider"], call["model"] or "—"
+        row = grouped.setdefault((stage, provider, model), {
+            "stage": LLM_STAGE_LABELS.get(stage, stage), "provider": provider, "model": model, "calls": 0, "failed": 0,
+        })
+        row["calls"] += 1
+        row["failed"] += not call["ok"]
+    return list(grouped.values())
+
+
 def _call_tokens(call: dict[str, Any]) -> int:
     return sum(call[k] or 0 for k in ("input_tokens", "output_tokens", "cache_read_tokens", "cache_creation_tokens"))
 
@@ -707,8 +726,12 @@ def tokens(config: AppConfig, storage: Storage) -> dict[str, Any]:
     calls = storage.llm_calls.all()
     runs = {r["id"]: r for r in storage.runs.history(1000)}
     measured: dict[int, tuple[float, bool] | None] = {}
-    for run_id in {c["run_id"] for c in calls if c["run_id"] is not None}:
-        own = [c for c in calls if c["run_id"] == run_id]
+    by_run: dict[int | None, list[dict[str, Any]]] = defaultdict(list)
+    for call in calls:
+        by_run[call["run_id"]].append(call)
+    for run_id, own in by_run.items():
+        if run_id is None or not any(c.get("five_hour") is not None for c in own):
+            continue
         first_id = own[0]["id"]
         measured[run_id] = measured_limit_share(own, [c for c in calls if c["id"] < first_id],
                                                 from_iso(runs[run_id]["started_at"]) if run_id in runs else None)
@@ -719,10 +742,11 @@ def tokens(config: AppConfig, storage: Storage) -> dict[str, Any]:
     total = sum(per_run.values())
     return {
         "total": total, "calls": len(calls), "pro_limit": limit, "provider": config.llm.provider,
-        "auth_source": storage.llm_calls.last_auth_source(),
+        "auth_source": next((c["auth_source"] for c in reversed(calls)
+                             if c["provider"] == config.llm.provider and c["auth_source"]), None),
         "per_run": {run_id: {"tokens": n, "failed": failed[run_id],
                              "limit_share": round(100 * n / limit, 1) if limit and run_id not in non_claude_runs else None,
-                             "measured": measured.get(run_id)}
+                             "measured": measured.get(run_id), "steps": _llm_steps(by_run[run_id])}
                     for run_id, n in per_run.items()},
     }
 
@@ -734,7 +758,7 @@ STEP_SHORT = {"note": "note", "folder": "Drive folder", "materials": "CV + lette
 
 
 def apply_stats(config: AppConfig, storage: Storage) -> list[dict[str, Any]]:
-    """Statistics → Applies: one row per ▶ / Not now — time of every step and the Claude calls with their tokens.
+    """Statistics → Applies: one row per ▶ / Not now, with step timings and LLM usage.
     Calls made before 30.10.2026 were not tied to an application and are not counted here."""
     limit = config.llm.claude_sdk.pro_5h_limit_tokens
     calls = storage.llm_calls.by_application()
@@ -744,20 +768,15 @@ def apply_stats(config: AppConfig, storage: Storage) -> list[dict[str, Any]]:
         steps = app.stats.get("steps", {})
         own = calls.get(app.id, [])
         tokens = sum(_call_tokens(c) for c in own)
-        step_names = STEP_SHORT.copy()
-        providers = {c["provider"] for c in own}
-        name = {"claude_sdk": "Claude", "codex_cli": "Codex"}.get(next(iter(providers))) if len(providers) == 1 else None
-        if name:
-            for key in ("materials", "skills"):
-                step_names[key] += f" ({name})"
         rows.append({
             "started": format_local(app.created_at), "kind": "Not now" if app.kind == "not_now" else "Apply",
             "title": (record.facts.display_title if record and record.facts else "") or (record.title if record else "?"),
             "employer": record.employer if record else "", "state": app.state.value,
             "seconds": round(sum(steps.values())) if steps else None,
-            "steps": " · ".join(f"{step_names.get(k, k)} {v:.0f}s" for k, v in steps.items()),
+            "steps": " · ".join(f"{STEP_SHORT.get(k, k)} {v:.0f}s" for k, v in steps.items()),
             "calls": len(own), "failed": sum(1 for c in own if not c["ok"]), "tokens": tokens,
             "models": ", ".join(sorted({model_label(c["model"]) for c in own if c["model"]})),
+            "llm_steps": _llm_steps(own),
             "limit_share": round(100 * tokens / limit, 1) if limit and own and all(c["provider"] == "claude_sdk" for c in own) else None,
         })
     return rows

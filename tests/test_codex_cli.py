@@ -6,6 +6,7 @@ import pytest
 from vacancy_retriever.config import CodexCliSettings
 from vacancy_retriever.llm.base import LlmError
 from vacancy_retriever.llm.codex_cli import CodexCliProvider
+from vacancy_retriever.pipeline.llm_stage import RESULTS_SCHEMA
 
 
 def fake_cli(tmp_path, events, exit_code=0):
@@ -17,7 +18,7 @@ def fake_cli(tmp_path, events, exit_code=0):
                    f"print({chr(10).join(map(json.dumps, events))!r})\n"
                    f"sys.exit({exit_code})\n")
     cli.chmod(0o700)
-    return CodexCliProvider(CodexCliSettings(cli_path=str(cli)), tmp_path, "large")
+    return CodexCliProvider(CodexCliSettings(cli_path=str(cli)), tmp_path)
 
 
 def test_subscription_json_and_usage(tmp_path, monkeypatch):
@@ -39,3 +40,13 @@ def test_subscription_error(tmp_path, message, kind):
         asyncio.run(cli.complete_json("Extract facts", "vacancy", "small"))
     assert failure.value.kind == kind
     assert not failure.value.retryable
+
+
+def test_scoring_recovers_only_a_complete_set_of_records():
+    user = json.dumps([{"input_id": 1}, {"input_id": 2}])
+    partial = '{"results":[{"input_id":1,"vacancies":[]}'
+    complete = partial + ',{"input_id":2,"vacancies":[{"title":"Analyst"}]}'
+    data = CodexCliProvider._parse_reply(complete, user, RESULTS_SCHEMA, "sol")
+    assert [entry["input_id"] for entry in data["results"]] == [1, 2]
+    with pytest.raises(LlmError):
+        CodexCliProvider._parse_reply(partial, user, RESULTS_SCHEMA, "sol")

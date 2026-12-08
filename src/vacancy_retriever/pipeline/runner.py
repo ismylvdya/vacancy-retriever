@@ -487,7 +487,6 @@ class Pipeline:
                    + self.storage.items.by_run(run_id, "pending_llm"))
         if not pending:
             return
-        self.progress.phase("scoring", f"Evaluating {_plural(len(pending), 'item')} with LLM")
         try:
             provider = self.provider_factory()
         except LlmError as exc:
@@ -504,10 +503,12 @@ class Pipeline:
         scorer = VacancyScorer(self.config, caller, names)
         batches = scorer.batches(pending)
         jobs = [lambda stage=stage, batch=batch: scorer.score(stage, batch) for stage, batch in batches]
+        model = self.config.llm.stage_models.scoring
+        self.progress.phase("scoring", f"Evaluating {_plural(len(pending), 'item')} · {model}")
         results = run_jobs(
             jobs, self.config.llm.max_concurrency, self.cancel_event,
             on_done=lambda done: self.progress.phase(
-                "scoring", f"Evaluated {done} of {_plural(len(batches), 'batch')}", done / len(batches)),
+                "scoring", f"Evaluation {done}/{len(batches)} batches · {model}", done / len(batches)),
         )
         by_id = {item.id: item for item in pending}
         now = self.now()
@@ -523,7 +524,8 @@ class Pipeline:
         internship wave go on to scoring (returned), the rest is closed. A failed call leaves letters pending."""
         sorter = LetterSorter(self.config, caller)
         batches = sorter.batches(letters)
-        self.progress.phase("scoring", f"Sorting {_plural(len(letters), 'letter')}")
+        models = self.config.llm.stage_models
+        self.progress.phase("scoring", f"Sorting {_plural(len(letters), 'letter')} · {models.mail or models.dedup}")
         results = run_jobs([lambda b=b: sorter.sort(b) for b in batches], self.config.llm.max_concurrency,
                            self.cancel_event)
         by_id = {item.id: item for item in letters}
@@ -626,6 +628,8 @@ class Pipeline:
                     "summary": (record.facts.summary_ru if record.facts else "")[:200],
                 }
         pairs = [(index, describe[a], describe[b]) for index, (a, b) in enumerate(gray) if a in describe and b in describe]
+        if pairs:
+            self.progress.phase("dedup", f"Checking similar vacancies · {self.config.llm.stage_models.dedup}")
         results = run_jobs(judge.jobs(pairs), self.config.llm.max_concurrency, self.cancel_event)
         same: set[int] = set()
         for result in results:

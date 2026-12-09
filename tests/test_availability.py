@@ -100,6 +100,23 @@ def test_inconclusive_alternative_keeps_vacancy_in_feed(config, mock_sites):
         client.close()
 
 
+@pytest.mark.parametrize("status", [200, 403, 404])
+def test_one_archive_marker_is_enough_regardless_of_link_order(config, mock_sites, status):
+    def handler(request):
+        if request.url.path == "/vacancy/2":
+            return httpx.Response(200, text='<h2 data-qa="title">Вакансия в архиве</h2>',
+                                  headers={"Content-Type": "text/html"})
+        return httpx.Response(status)
+
+    client = mock_sites(handler)
+    try:
+        checker = VacancyAvailability(config.sources.availability, client)
+        assert checker.check([HH + "1", HH + "2"]) == "archived"
+        assert checker.check([HH + "2", HH + "1"]) == "archived"
+    finally:
+        client.close()
+
+
 def add_vacancy(storage, run_id, number, url):
     raw_id = storage.items.insert(run_id, RawItem("site", number, url, "Job description", None), "scored")
     vacancy_id = storage.vacancies.insert(

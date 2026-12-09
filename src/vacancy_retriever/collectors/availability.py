@@ -33,10 +33,10 @@ class VacancyAvailability:
             if url not in self._outcomes:
                 self._outcomes[url] = self._probe(url, host, identity)
             result = self._outcomes[url]
-            if result is None:
-                return None
+            if result == "archived":
+                return result
             evidence.append(result)
-        return "archived" if "archived" in evidence else next(iter(evidence), None)
+        return evidence[0] if evidence and all(evidence) else None
 
     def _target(self, link: str) -> tuple[str, str, str] | None:
         try:
@@ -74,8 +74,9 @@ class VacancyAvailability:
         for _ in range(3):
             try:
                 response = self._http.get(url)
-            except BlockedError:
-                self._blocked_hosts.add(host)
+            except BlockedError as exc:
+                if exc.alert != "http_403":
+                    self._blocked_hosts.add(host)
                 return None
             except httpx.HTTPStatusError as exc:
                 response = exc.response

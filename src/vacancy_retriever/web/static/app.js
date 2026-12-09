@@ -95,7 +95,11 @@ async function startRun(options, operation = "run") {
   } catch (e) { toast(e.message); }
 }
 $("run-btn").addEventListener("click", () => startRun());
-$("feed-availability").addEventListener("click", () => startRun(undefined, "feed_availability"));
+$("feed-availability")?.addEventListener("click", () => {
+  const ids = visibleRows().map((row) => Number(row.dataset.id));
+  if (!ids.length) { toast("No visible vacancies to check"); return; }
+  startRun({ ids }, "feed_availability");
+});
 
 /* Run options: period in days + source groups; the last choice is remembered in this browser. */
 const RUN_KEY = "vr-run-options";

@@ -57,7 +57,9 @@
           (<button class="link quiet small" id="run-defaults" type="button">reset</button>). Each source still starts
           where the previous run stopped; the period only limits how far back.</p>
         <button class="btn" id="run-custom">Run</button>
+        {% if tab == "feed" %}
         <button class="btn" id="feed-availability">Check Feed Availability</button>
+        {% endif %}
       </div>
     </span>
     <button class="btn" id="cancel-btn" {% if not status.running %}hidden{% endif %}>Cancel</button>

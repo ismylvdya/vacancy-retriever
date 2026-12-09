@@ -317,9 +317,11 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
         return {"started": True}
 
     @app.post("/api/feed/availability")
-    def start_availability_check() -> dict[str, Any]:
+    def start_availability_check(body: StatusIds) -> dict[str, Any]:
+        if not body.ids:
+            raise HTTPException(400, "No visible vacancies to check")
         try:
-            manager.start_availability_check()
+            manager.start_availability_check(set(body.ids))
         except AlreadyRunning as exc:
             raise HTTPException(409, str(exc)) from exc
         return {"started": True}

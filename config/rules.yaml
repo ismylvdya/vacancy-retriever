@@ -117,10 +117,10 @@ groups:
   2: {title: "Hands-on work in Serbia", note: "With residence permit", enabled: false}
   3: {title: "Remote, Russian-speaking employer", note: "Outside Russia or country unknown", enabled: false}
   4: {title: "Informal work in Serbia", note: "No residence permit", enabled: false}
-  5: {title: "Unclear", collapsed: true}
+  5: {title: "Unclear", collapsed: true, enabled: false}
   6: {title: "Remote in Russia", note: "No residence permit"}
   7: {title: "Office in Moscow", note: "Office or hybrid"}
-  8: {title: "Russia, no IT accreditation", note: "Not in the register, or the vacancy itself rules it out", collapsed: true}
+  8: {title: "Russia, no IT accreditation", note: "Not in the register, or the vacancy itself rules it out", collapsed: true, enabled: false}
 
 # Порядок категорий внутри группы ленты при равных звёздах (решение пользователя 27.11.2026: сначала ML, потом
 # аналитика). Категории не из списка идут после, по дате. Звёзды важнее: 5★ аналитика выше 4★ ML.

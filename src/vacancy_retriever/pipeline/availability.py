@@ -20,8 +20,11 @@ def check_feed_availability(
     update: Callable[[int, int], None],
     *,
     run_id: int | None = None,
+    vacancy_ids: set[int] | None = None,
 ) -> int:
     candidates = storage.vacancies.availability_candidates(run_id)
+    if vacancy_ids is not None:
+        candidates = [vacancy for vacancy in candidates if vacancy.id in vacancy_ids]
     total = len(candidates)
     update(0, total)
     findings: list[tuple[int, str]] = []

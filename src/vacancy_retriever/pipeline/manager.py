@@ -56,8 +56,8 @@ class RunManager:
     def start(self, options: RunOptions) -> None:
         self._start(lambda: self._execute(options), "run")
 
-    def start_availability_check(self) -> None:
-        self._start(self._execute_availability_check, "feed_availability")
+    def start_availability_check(self, vacancy_ids: set[int]) -> None:
+        self._start(lambda: self._execute_availability_check(vacancy_ids), "feed_availability")
 
     def _start(self, target: Callable[[], None], name: str) -> None:
         with self._guard:
@@ -141,7 +141,7 @@ class RunManager:
             self._recalculate_if_asked()
             self._lock.release()
 
-    def _execute_availability_check(self) -> None:
+    def _execute_availability_check(self, vacancy_ids: set[int]) -> None:
         operation = "feed_availability"
         total = 0
 
@@ -152,7 +152,7 @@ class RunManager:
 
         try:
             self.progress.start(None, to_iso(utcnow()) or "", os.getpid(), {}, operation=operation)
-            hidden = check_feed_availability(self.config, self.storage, self._cancel, update)
+            hidden = check_feed_availability(self.config, self.storage, self._cancel, update, vacancy_ids=vacancy_ids)
             self.progress.finish("done", f"Checked {total}/{total} vacancies · {hidden} removed from Feed")
         except RunCancelled:
             self.progress.finish("cancelled", "Feed availability check cancelled")

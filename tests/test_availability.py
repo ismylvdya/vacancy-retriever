@@ -152,8 +152,10 @@ def test_marks_staged_and_committed_feed_separately(tmp_paths, mock_sites):
     with pytest.raises(RunCancelled):
         check_feed_availability(config, storage, cancel, lambda n, total: cancel.set() if n else None)
     assert storage.vacancies.feed_count() == 2
-    count = check_feed_availability(config, storage, threading.Event(), progress)
+    updates.clear()
+    count = check_feed_availability(config, storage, threading.Event(), progress, vacancy_ids={existing, staged})
     assert count == 1
+    assert updates == [(0, 1), (1, 1)]
     assert [v.id for v in storage.vacancies.feed()] == [working]
     assert [tuple(r) for r in storage.db.query(
         "SELECT id, user_status, unavailable_reason FROM vacancies WHERE unavailable_reason IS NOT NULL ORDER BY id"
@@ -167,7 +169,8 @@ def test_manual_check_reports_progress_and_shares_run_lock(tmp_paths, monkeypatc
     manager = RunManager(config, storage)
     started, finish = threading.Event(), threading.Event()
 
-    def check(config, storage, cancel, update):
+    def check(config, storage, cancel, update, *, vacancy_ids):
+        assert vacancy_ids == {1, 2, 3}
         update(1, 3)
         started.set()
         assert finish.wait(5)
@@ -175,7 +178,7 @@ def test_manual_check_reports_progress_and_shares_run_lock(tmp_paths, monkeypatc
         return 2
 
     monkeypatch.setattr("vacancy_retriever.pipeline.manager.check_feed_availability", check)
-    manager.start_availability_check()
+    manager.start_availability_check({1, 2, 3})
     try:
         assert started.wait(5)
         status = manager.status()

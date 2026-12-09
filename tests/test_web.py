@@ -564,9 +564,14 @@ def test_tag_filter_lists_all_tags_when_search_has_no_matches(client, path):
 def test_feed_availability_has_separate_command(client, monkeypatch):
     calls = []
     monkeypatch.setattr("vacancy_retriever.pipeline.manager.RunManager.start_availability_check",
-                        lambda self: calls.append("availability"))
+                        lambda self, ids: calls.append(ids))
     page = BeautifulSoup(client.get("/").text, "lxml")
     assert page.select_one("#run-panel #feed-availability").get_text(strip=True) == "Check Feed Availability"
+    processed = BeautifulSoup(client.get("/processed").text, "lxml")
+    assert processed.select_one("#feed-availability") is None
     assert client.post("/api/feed/availability").status_code == 403
-    assert client.post("/api/feed/availability", headers=ORIGIN).json() == {"started": True}
-    assert calls == ["availability"]
+    assert client.post("/api/feed/availability", headers=ORIGIN).status_code == 422
+    assert client.post("/api/feed/availability", headers=ORIGIN, json={"ids": []}).status_code == 400
+    card_id = int(page.select_one(".vac")["data-id"])
+    assert client.post("/api/feed/availability", headers=ORIGIN, json={"ids": [card_id]}).json() == {"started": True}
+    assert calls == [{client.vacancy_id}]

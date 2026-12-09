@@ -57,21 +57,23 @@
           (<button class="link quiet small" id="run-defaults" type="button">reset</button>). Each source still starts
           where the previous run stopped; the period only limits how far back.</p>
         <button class="btn" id="run-custom">Run</button>
+        <button class="btn" id="feed-availability">Check Feed Availability</button>
       </div>
     </span>
     <button class="btn" id="cancel-btn" {% if not status.running %}hidden{% endif %}>Cancel</button>
   </nav>
   <div class="progress" id="progress" {% if not status.running %}hidden{% endif %}>
-    <ol class="stages" id="stages">
-      {% for key, label in [("collecting", "Collect"), ("prefilter", "Filter"), ("details", "Details"), ("scoring", "LLM"), ("dedup", "Dedup"), ("committing", "Save")] %}
+    <ol class="stages" id="stages" {% if status.operation == "feed_availability" %}hidden{% endif %}>
+      {% for key, label in [("collecting", "Collect"), ("prefilter", "Filter"), ("details", "Details"), ("scoring", "LLM"), ("dedup", "Dedup"), ("availability", "Availability"), ("committing", "Save")] %}
       <li data-phase="{{ key }}">{{ label }}</li>
       {% endfor %}
     </ol>
     <div class="progress-track"><div class="progress-bar" id="progress-bar" style="width: {{ status.percent or 0 }}%"></div></div>
-    <div class="source-strip" id="source-strip"></div>
-    <div class="progress-text"><span id="progress-percent">{{ (status.percent or 0) | round | int }}%</span><span id="progress-phase"></span></div>
+    <div class="source-strip" id="source-strip" {% if status.operation == "feed_availability" %}hidden{% endif %}></div>
+    <div class="progress-text"><span id="progress-percent">{{ (status.percent or 0) | round | int }}%</span><span id="progress-phase">{{ status.current or status.message }}</span></div>
   </div>
-  <div class="notice" id="notice" hidden></div>
+  {% set feed_check_result = not status.running and status.operation == "feed_availability" and status.phase == "done" %}
+  <div class="notice{% if feed_check_result %} info{% endif %}" id="notice" {% if not feed_check_result %}hidden{% endif %}>{{ status.message if feed_check_result else "" }}</div>
 </header>
 {% for n in notices %}
 <section class="dev-notice" data-notice="{{ n.id }}">

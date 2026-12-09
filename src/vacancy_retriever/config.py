@@ -2,8 +2,9 @@ from __future__ import annotations
 
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Literal
+from typing import Any, Literal, Pattern
 
+import soupsieve
 import yaml
 from datetime import time as dt_time
 from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
@@ -40,9 +41,26 @@ class SourceConfig(_Strict):
         return value
 
 
+class AvailabilityRule(_Strict):
+    vacancy_path: Pattern[str]
+    archive_text: Pattern[str] | None = None
+    archive_selectors: str = "h1, h2, h3, p, span, div"
+    before_title: bool = True
+
+    @field_validator("archive_selectors")
+    @classmethod
+    def _valid_selectors(cls, value: str) -> str:
+        try:
+            soupsieve.compile(value)
+        except soupsieve.SelectorSyntaxError as exc:
+            raise ValueError(f"invalid archive selector: {value}") from exc
+        return value
+
+
 class SourcesFile(_Strict):
     sources: list[SourceConfig]
     detail_domains: list[str] = Field(default_factory=list)
+    availability: dict[str, AvailabilityRule] = Field(default_factory=dict)
 
     @field_validator("sources")
     @classmethod

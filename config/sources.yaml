@@ -138,3 +138,30 @@ detail_domains:
   # страницы вакансий из писем. для HH открываем публичные копии на Get-Works
   - internship.vk.company
   - get-works.ru
+
+# Проверяем только публичные URL конкретных вакансий. Группа id подтверждает,
+# что редирект ведёт на ту же карточку. Зеркало Get-Works здесь не используется.
+availability:
+  hh.ru:
+    vacancy_path: '/vacancy/(?P<id>[0-9]+)/?'
+    archive_selectors: 'title, h1[data-qa="vacancy-title"], h2[data-qa="title"]'
+    archive_text: '(?i)(?:вакансия в архиве|.*\b(?:вакансия )?в архиве с [0-9]{1,2} [а-яё]+ [0-9]{4}\)?)'
+    before_title: false
+  career.habr.com:
+    vacancy_path: '/vacancies/(?P<id>[0-9]+)/?'
+    archive_text: '(?i)вакансия в архиве'
+  youngjunior.ru:
+    vacancy_path: '/[a-z0-9-]+/jobs/(?P<id>[0-9]+)/?'
+    archive_text: '(?i)вакансия в архиве(?: с [0-9]{1,2} [а-яё]+ [0-9]{4})?'
+  hirify.me:
+    vacancy_path: '/jobs/(?P<id>[0-9]+)-[a-z0-9-]+/?'
+    archive_text: '(?i)this vacancy is archived|вакансия в архиве'
+  superjob.ru:
+    vacancy_path: '/(?:vakansii/[^/]+-(?P<id>[0-9]+)\.html|vacancy/show\.html)'
+    archive_text: '(?i)вакансия (?:в архиве|перемещена в архив)'
+  changellenge.com:
+    vacancy_path: '/vacancy/[a-z0-9-]+/?'
+  talent-move.ru:
+    vacancy_path: '/jobs/[a-z0-9-]+/?'
+  internship.vk.company:
+    vacancy_path: '/vacancy/(?P<id>[0-9]+)/?'

@@ -153,11 +153,33 @@ class VacancyRepository:
         rows = self.db.query("SELECT * FROM vacancies WHERE run_id = ? AND staged = 1 ORDER BY id", (run_id,))
         return [VacancyRecord.from_row(r) for r in rows]
 
+    def availability_candidates(self, run_id: int | None = None) -> list[VacancyRecord]:
+        if run_id is None:
+            return self.feed()
+        rows = self.db.query(
+            "SELECT * FROM vacancies WHERE run_id = ? AND staged = 1 AND user_status = 'new'"
+            " AND unavailable_reason IS NULL ORDER BY id",
+            (run_id,),
+        )
+        records = [VacancyRecord.from_row(row) for row in rows]
+        self._load_sources(records)
+        return records
+
+    def mark_unavailable(self, findings: list[tuple[int, str]], *, run_id: int | None = None) -> int:
+        with self.db.transaction() as conn:
+            cursor = conn.executemany(
+                "UPDATE vacancies SET unavailable_reason = ? WHERE id = ? AND user_status = 'new'"
+                " AND unavailable_reason IS NULL"
+                " AND ((? IS NULL AND staged = 0) OR (run_id = ? AND staged = 1))",
+                [(reason, vacancy_id, run_id, run_id) for vacancy_id, reason in findings],
+            )
+            return cursor.rowcount
+
     def dedup_candidates(self, days: int) -> list[dict[str, Any]]:
         since = to_iso(utcnow() - timedelta(days=days))
         rows = self.db.query(
             "SELECT id, run_id, staged, primary_raw_id, title, employer, dedup_key, facts_json, decision FROM vacancies"
-            " WHERE decision != 'hidden' AND created_at >= ?",
+            " WHERE decision != 'hidden' AND unavailable_reason IS NULL AND created_at >= ?",
             (since,),
         )
         return [dict(r) for r in rows]
@@ -165,7 +187,7 @@ class VacancyRepository:
     def feed(self, category_order: Sequence[str] = ()) -> list[VacancyRecord]:
         """By group, stars, then `category_order` (rules.yaml → feed_category_order), then the newest first."""
         rows = self.db.query(
-            "SELECT * FROM vacancies WHERE staged = 0 AND user_status = 'new'"
+            "SELECT * FROM vacancies WHERE staged = 0 AND user_status = 'new' AND unavailable_reason IS NULL"
             " ORDER BY group_no, stars DESC, published_at DESC"
         )
         records = [VacancyRecord.from_row(r) for r in rows]
@@ -179,7 +201,8 @@ class VacancyRepository:
     def processed(self, status_filter: str | None, limit: int = 500) -> list[VacancyRecord]:
         if status_filter == "reported":
             rows = self.db.query(
-                "SELECT v.* FROM vacancies v WHERE v.staged = 0 AND EXISTS (SELECT 1 FROM reports r WHERE r.vacancy_id = v.id)"
+                "SELECT v.* FROM vacancies v WHERE v.staged = 0 AND v.unavailable_reason IS NULL"
+                " AND EXISTS (SELECT 1 FROM reports r WHERE r.vacancy_id = v.id)"
                 " ORDER BY (SELECT MAX(r.created_at) FROM reports r WHERE r.vacancy_id = v.id) DESC LIMIT ?",
                 (limit,),
             )
@@ -192,7 +215,7 @@ class VacancyRepository:
         reported = "" if status_filter in PROCESSED_FILTERS else (
             " OR (user_status = 'new' AND EXISTS (SELECT 1 FROM reports r WHERE r.vacancy_id = vacancies.id))")
         rows = self.db.query(
-            f"SELECT * FROM vacancies WHERE staged = 0 AND (user_status IN ({marks}){reported})"
+            f"SELECT * FROM vacancies WHERE staged = 0 AND unavailable_reason IS NULL AND (user_status IN ({marks}){reported})"
             " ORDER BY COALESCE(status_changed_at, created_at) DESC LIMIT ?",
             (*statuses, limit),
         )
@@ -201,12 +224,15 @@ class VacancyRepository:
         return records
 
     def feed_count(self) -> int:
-        row = self.db.query_one("SELECT COUNT(*) AS n FROM vacancies WHERE staged = 0 AND user_status = 'new'")
+        row = self.db.query_one(
+            "SELECT COUNT(*) AS n FROM vacancies"
+            " WHERE staged = 0 AND user_status = 'new' AND unavailable_reason IS NULL"
+        )
         return row["n"]
 
     def processed_counts(self) -> dict[str, int]:
         rows = self.db.query(
-            "SELECT user_status, COUNT(*) AS n FROM vacancies WHERE staged = 0 GROUP BY user_status"
+            "SELECT user_status, COUNT(*) AS n FROM vacancies WHERE staged = 0 AND unavailable_reason IS NULL GROUP BY user_status"
         )
         return {r["user_status"]: r["n"] for r in rows}
 
@@ -214,7 +240,8 @@ class VacancyRepository:
         if status not in USER_STATUSES:
             raise ValueError(f"Unknown status {status}")
         cursor = self.db.execute(
-            "UPDATE vacancies SET user_status = ?, user_set = ?, status_changed_at = ? WHERE id = ? AND staged = 0",
+            "UPDATE vacancies SET user_status = ?, user_set = ?, status_changed_at = ? WHERE id = ? AND staged = 0"
+            " AND unavailable_reason IS NULL",
             (status, 0 if status == "auto_skipped" else 1, to_iso(utcnow()), vacancy_id),
         )
         return cursor.rowcount > 0
@@ -240,12 +267,12 @@ class VacancyRepository:
 
     def reports_count(self) -> int:
         row = self.db.query_one("SELECT COUNT(DISTINCT vacancy_id) AS n FROM reports r JOIN vacancies v ON v.id = r.vacancy_id"
-                                " WHERE v.staged = 0")
+                                " WHERE v.staged = 0 AND v.unavailable_reason IS NULL")
         return row["n"] if row else 0
 
     def new_in_feed_for_run(self, run_id: int) -> dict[int, int]:
         rows = self.db.query(
-            "SELECT group_no, COUNT(*) AS n FROM vacancies WHERE run_id = ? AND user_status = 'new'"
+            "SELECT group_no, COUNT(*) AS n FROM vacancies WHERE run_id = ? AND user_status = 'new' AND unavailable_reason IS NULL"
             " GROUP BY group_no",
             (run_id,),
         )

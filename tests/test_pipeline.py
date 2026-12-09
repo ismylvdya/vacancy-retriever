@@ -502,3 +502,33 @@ def test_llm_gets_the_oldest_posts_first(env):
     run(config, storage, paths, Recording())
     order = [n for batch in seen for n in batch]
     assert order == sorted(order, reverse=True), "the oldest (highest number) go first"
+
+
+def test_new_run_excludes_archived_vacancies_before_commit(env, monkeypatch):
+    import httpx
+
+    from vacancy_retriever.collectors.http import PoliteHttpClient
+    from vacancy_retriever.config import AvailabilityRule
+
+    config, storage, paths = env
+    config.sources.availability["hh.ru"] = AvailabilityRule(vacancy_path=r"/vacancy/[0-9]+")
+
+    def reply(request):
+        status = 404 if request.url.path.endswith("/1") else 403
+        return httpx.Response(status)
+
+    monkeypatch.setattr("vacancy_retriever.pipeline.availability.PoliteHttpClient",
+                        lambda **options: PoliteHttpClient(0, 0, transport=httpx.MockTransport(reply), **options))
+    FEED["chan_a"] = [
+        RawItem("chan_a", "1", "https://hh.ru/vacancy/1",
+                "FACTS:" + json.dumps([facts("Junior Data Scientist", "Closed employer")]),
+                NOW - timedelta(hours=1)),
+        RawItem("chan_a", "2", "https://hh.ru/vacancy/2",
+                "FACTS:" + json.dumps([facts("Junior Data Engineer", "Blocked employer")]),
+                NOW - timedelta(hours=1)),
+    ]
+    summary = run(config, storage, paths, FakeProvider())
+    assert summary.new_total == 1
+    assert [v.employer for v in storage.vacancies.feed()] == ["Blocked employer"]
+    row = storage.db.query_one("SELECT staged, unavailable_reason FROM vacancies WHERE employer = 'Closed employer'")
+    assert tuple(row) == (0, "http_404")

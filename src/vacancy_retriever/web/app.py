@@ -316,6 +316,14 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
             raise HTTPException(409, str(exc)) from exc
         return {"started": True}
 
+    @app.post("/api/feed/availability")
+    def start_availability_check() -> dict[str, Any]:
+        try:
+            manager.start_availability_check()
+        except AlreadyRunning as exc:
+            raise HTTPException(409, str(exc)) from exc
+        return {"started": True}
+
     @app.post("/api/missed/dismiss")
     def dismiss_missed() -> dict[str, Any]:
         storage.runs.clear_missed()

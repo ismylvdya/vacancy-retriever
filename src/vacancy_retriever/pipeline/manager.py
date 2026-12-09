@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import json
 import logging
+import os
 import threading
+from collections.abc import Callable
 from typing import Any
 
+from ..collectors.base import RunCancelled
 from ..config import AppConfig
 from ..llm.factory import create_provider
 from ..storage import Storage
+from ..timeutil import to_iso, utcnow
+from .availability import check_feed_availability
 from .notify import notify
 from .progress import ProgressTracker, read_progress_file
 from .recalculate import recalculate
@@ -49,15 +54,26 @@ class RunManager:
         return (self._thread is not None and self._thread.is_alive()) or self._lock.is_held_elsewhere()
 
     def start(self, options: RunOptions) -> None:
+        self._start(lambda: self._execute(options), "run")
+
+    def start_availability_check(self) -> None:
+        self._start(self._execute_availability_check, "feed_availability")
+
+    def _start(self, target: Callable[[], None], name: str) -> None:
         with self._guard:
             if self._thread is not None and self._thread.is_alive():
                 raise AlreadyRunning("A run is already in progress")
             if not self._lock.acquire():
                 raise AlreadyRunning("A run is already in progress (started from another window or the terminal)")
-            self.storage.runs.recover_interrupted()
-            self._cancel = threading.Event()
-            self._thread = threading.Thread(target=self._execute, args=(options,), name="run", daemon=True)
-            self._thread.start()
+            try:
+                self.storage.runs.recover_interrupted()
+                self._cancel = threading.Event()
+                self.last_error = None
+                self._thread = threading.Thread(target=target, name=name, daemon=True)
+                self._thread.start()
+            except BaseException:
+                self._lock.release()
+                raise
 
     def run_foreground(self, options: RunOptions) -> RunSummary:
         if not self._lock.acquire():
@@ -117,11 +133,33 @@ class RunManager:
                         self._cancel, notifier=notify)
 
     def _execute(self, options: RunOptions) -> None:
-        self.last_error = None
         try:
             self._pipeline().run(options)
         except Exception as exc:  # noqa: BLE001 - surfaced in the UI
             self.last_error = f"{type(exc).__name__}: {exc}"
+        finally:
+            self._recalculate_if_asked()
+            self._lock.release()
+
+    def _execute_availability_check(self) -> None:
+        operation = "feed_availability"
+        total = 0
+
+        def update(checked: int, count: int) -> None:
+            nonlocal total
+            total = count
+            self.progress.phase(operation, f"Checked {checked}/{total} vacancies", checked / max(total, 1))
+
+        try:
+            self.progress.start(None, to_iso(utcnow()) or "", os.getpid(), {}, operation=operation)
+            hidden = check_feed_availability(self.config, self.storage, self._cancel, update)
+            self.progress.finish("done", f"Checked {total}/{total} vacancies · {hidden} removed from Feed")
+        except RunCancelled:
+            self.progress.finish("cancelled", "Feed availability check cancelled")
+        except Exception as exc:
+            log.exception("Feed availability check failed")
+            self.last_error = f"Feed availability check failed: {exc}"
+            self.progress.finish("failed", self.last_error)
         finally:
             self._recalculate_if_asked()
             self._lock.release()

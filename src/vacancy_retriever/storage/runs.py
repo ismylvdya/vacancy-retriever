@@ -155,7 +155,7 @@ class RunRepository:
             conn.execute("DELETE FROM run_cursors WHERE run_id = ?", (run_id,))
             conn.execute(
                 "UPDATE vacancies SET user_status = 'auto_skipped', skip_reason = 'Expired', status_changed_at = ?"
-                " WHERE user_status = 'new' AND staged = 0 AND published_at IS NOT NULL AND published_at < ?",
+                " WHERE user_status = 'new' AND staged = 0 AND unavailable_reason IS NULL AND published_at IS NOT NULL AND published_at < ?",
                 (to_iso(now), expire_before),
             )
             conn.execute(

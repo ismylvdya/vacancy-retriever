@@ -169,6 +169,14 @@ class RawItemRepository:
         row = self.db.query_one("SELECT COUNT(*) AS n FROM raw_items WHERE staged = 0 AND status = 'pending_llm'")
         return int(row["n"]) if row else 0
 
+    def unavailable_raw_ids(self) -> set[int]:
+        rows = self.db.query(
+            "SELECT s.raw_item_id FROM vacancy_sources s JOIN vacancies v ON v.id = s.vacancy_id"
+            " WHERE s.staged = 0 AND v.staged = 0 GROUP BY s.raw_item_id"
+            " HAVING SUM(v.unavailable_reason IS NULL) = 0"
+        )
+        return {row["raw_item_id"] for row in rows}
+
     def find_by_norm_url(self, norm_url: str, exclude_source: str | None = None) -> int | None:
         row = self.db.query_one(
             "SELECT id, duplicate_of FROM raw_items WHERE norm_url = ? AND (? IS NULL OR source_id != ?)"

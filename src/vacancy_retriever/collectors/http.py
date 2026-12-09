@@ -112,7 +112,8 @@ class PoliteHttpClient:
             except httpx.TransportError as exc:
                 last_exc = exc
                 log.warning("GET %s failed (%s), attempt %s", url, exc, attempt + 1)
-                time.sleep(2 ** attempt * 2)
+                if attempt < self._retries:
+                    time.sleep(2 ** attempt * 2)
                 continue
             if response.status_code in (429, 502, 503, 504) and attempt < self._retries:
                 log.warning("GET %s -> %s, retrying", url, response.status_code)

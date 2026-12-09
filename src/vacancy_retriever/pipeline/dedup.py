@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import cached_property
 
 from rapidfuzz import fuzz, process
 
@@ -59,10 +60,16 @@ class RawDeduplicator:
     _titled: list[_Titled] = field(default_factory=list)
     _titles_loaded: bool = False
 
+    @cached_property
+    def _unavailable_raw_ids(self) -> set[int]:
+        return self.repo.unavailable_raw_ids()
+
     def _load(self) -> None:
         if self._loaded:
             return
         for raw_id, source_id, text in self.repo.recent_texts(self.history_days, FUZZY_MIN_LENGTH):
+            if raw_id in self._unavailable_raw_ids:
+                continue
             normalized = normalize_text(text)
             self._candidates.append(_Candidate(raw_id, source_id, len(normalized), normalized))
         self._loaded = True
@@ -73,7 +80,7 @@ class RawDeduplicator:
             if found:
                 return found
         found = self.repo.find_by_hash(item.text_hash)
-        if found:
+        if found and found not in self._unavailable_raw_ids:
             return found
         return self._fuzzy(item)
 
@@ -103,6 +110,8 @@ class RawDeduplicator:
         if self._titles_loaded:
             return
         for row in self.repo.recent_titled(self.history_days):
+            if row["id"] in self._unavailable_raw_ids:
+                continue
             titled = self._as_titled(row["id"], row["source_id"], row["title"] or "", row["head"] or "",
                                      row["company"] or "", bool(row["multi"]),
                                      row["status"] == "pending_llm" and row["run_id"] == self.run_id)

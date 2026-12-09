@@ -36,6 +36,7 @@ from ..storage.items import StoredRawItem
 from ..storage.runs import SourceRunRecord
 from ..storage.vacancies import NewVacancy
 from ..timeutil import format_local, local, to_iso, utcnow
+from .availability import check_feed_availability
 from .dedup import RawDeduplicator, compare_vacancies, dedup_key
 from .llm_stage import DedupJudge, LlmCaller, ScoredItem, VacancyScorer, run_jobs
 from .mail_stage import LetterSorter, apply_letter_verdict
@@ -192,6 +193,13 @@ class Pipeline:
             self._check_cancel()
             self._score(run_id, options.pending_run_id)
             self._dedup(run_id)
+            if self.config.sources.availability:
+                check_feed_availability(
+                    self.config, self.storage, self.cancel_event,
+                    lambda checked, total: self.progress.phase(
+                        "availability", f"Checked {checked}/{total} vacancies", checked / max(total, 1)),
+                    run_id=run_id,
+                )
             self._check_cancel()
             summary = self._commit(run_id, started, run_start)
         except RunCancelled:
@@ -681,7 +689,7 @@ class Pipeline:
         rows = self.storage.db.query(
             "SELECT r.source_id, SUM(CASE WHEN r.status IN ('pending_llm', 'scored') THEN 1 ELSE 0 END) AS passed,"
             " (SELECT COUNT(DISTINCT vs.vacancy_id) FROM vacancy_sources vs JOIN vacancies v ON v.id = vs.vacancy_id"
-            "  WHERE vs.source_id = r.source_id AND vs.run_id = ? AND v.user_status = 'new') AS to_feed"
+            "  WHERE vs.source_id = r.source_id AND vs.run_id = ? AND v.user_status = 'new' AND v.unavailable_reason IS NULL) AS to_feed"
             " FROM raw_items r WHERE r.run_id = ? GROUP BY r.source_id",
             (run_id, run_id),
         )

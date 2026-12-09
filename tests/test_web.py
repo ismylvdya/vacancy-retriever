@@ -559,3 +559,14 @@ def test_tag_filter_lists_all_tags_when_search_has_no_matches(client, path):
     selected = html.select_one('input[name="tag"][value="IT accredited"]')
     assert selected.has_attr("checked")
     assert not selected.has_attr("disabled")
+
+
+def test_feed_availability_has_separate_command(client, monkeypatch):
+    calls = []
+    monkeypatch.setattr("vacancy_retriever.pipeline.manager.RunManager.start_availability_check",
+                        lambda self: calls.append("availability"))
+    page = BeautifulSoup(client.get("/").text, "lxml")
+    assert page.select_one("#run-panel #feed-availability").get_text(strip=True) == "Check Feed Availability"
+    assert client.post("/api/feed/availability").status_code == 403
+    assert client.post("/api/feed/availability", headers=ORIGIN).json() == {"started": True}
+    assert calls == ["availability"]

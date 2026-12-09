@@ -95,7 +95,8 @@ CREATE TABLE IF NOT EXISTS vacancies (
     user_status TEXT NOT NULL,         -- new | applied | skipped | not_now | auto_skipped | hidden
     user_set INTEGER NOT NULL DEFAULT 0,
     status_changed_at TEXT,
-    dedup_key TEXT
+    dedup_key TEXT,
+    unavailable_reason TEXT
 );
 CREATE INDEX IF NOT EXISTS ix_vac_status ON vacancies(user_status, staged);
 CREATE INDEX IF NOT EXISTS ix_vac_run ON vacancies(run_id, staged);
@@ -253,6 +254,7 @@ class Database:
     def _migrate(conn: sqlite3.Connection) -> None:
         """Columns added after v0 databases were created. Add new ones here, never drop."""
         added = {("source_runs", "seen", "INTEGER"), ("vacancies", "user_note", "TEXT"),
+                 ("vacancies", "unavailable_reason", "TEXT"),
                  ("runs", "real_limit_pct", "REAL"), ("llm_calls", "application_id", "INTEGER"),
                  ("llm_calls", "five_hour", "REAL"), ("llm_calls", "seven_day", "REAL"),
                  ("llm_calls", "five_hour_resets_at", "INTEGER"),

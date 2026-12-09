@@ -5,7 +5,7 @@ let wasRunning = !$("cancel-btn").hidden;
 let pollTimer = null;
 
 /* ---------- run status ---------- */
-const PHASE_ORDER = ["collecting", "prefilter", "details", "scoring", "dedup", "committing"];
+const PHASE_ORDER = ["collecting", "prefilter", "details", "scoring", "dedup", "availability", "committing"];
 function renderStages(s) {
   const index = PHASE_ORDER.indexOf(s.phase);
   document.querySelectorAll("#stages li").forEach((li, i) => {
@@ -30,6 +30,7 @@ function renderSources(s) {
 }
 function renderStatus(s) {
   const running = !!s.running;
+  const feedCheck = s.operation === "feed_availability";
   document.body.classList.toggle("running", running);
   $("run-group").hidden = running;
   $("cancel-btn").hidden = !running || s.owned === false;
@@ -38,18 +39,23 @@ function renderStatus(s) {
   $("last-run").title = s.summary_line || "";
   if (typeof s.feed_count === "number") $("feed-count").textContent = s.feed_count;
   if (running) {
-    renderStages(s);
-    renderSources(s);
+    $("stages").hidden = feedCheck;
+    $("source-strip").hidden = feedCheck;
+    if (!feedCheck) {
+      renderStages(s);
+      renderSources(s);
+    }
     $("progress-bar").style.width = `${s.percent || 0}%`;
     $("progress-percent").textContent = `${Math.round(s.percent || 0)}%`;
     const what = s.current || s.message || s.phase || "";
-    $("progress-phase").textContent = s.owned === false ? `${what} — started from the terminal` : what;
+    $("progress-phase").textContent = s.owned === false && !feedCheck ? `${what} — started from the terminal` : what;
   }
   const notice = $("notice");
   const llmError = s.last_run && s.last_run.summary && s.last_run.summary.llm_error;
   let text = "";
   let kind = "warn";
   if (!running && (s.last_error || s.phase === "failed")) { text = s.last_error || s.message; kind = "error"; }
+  else if (!running && feedCheck && s.phase === "done") { text = s.message; kind = "info"; }
   else if (!running && s.pending_llm) { text = `${s.pending_llm} items are waiting for evaluation (LLM limit or error). They go first in the next run.`; }
   else if (!running && llmError) { text = `LLM: ${llmError}`; kind = "error"; }
   else if (!running && s.waiting_pages) {
@@ -60,7 +66,7 @@ function renderStatus(s) {
   notice.textContent = text;
   notice.className = `notice ${kind}`;
   if (wasRunning && !running) {
-    if (s.phase === "cancelled") toast("Run cancelled. Nothing was saved.");
+    if (s.phase === "cancelled") toast(feedCheck ? s.message : "Run cancelled. Nothing was saved.");
     else setTimeout(() => location.reload(), 500);
   }
   wasRunning = running;
@@ -77,16 +83,19 @@ async function poll() {
 }
 function schedule(ms) { clearTimeout(pollTimer); pollTimer = setTimeout(poll, ms); }
 
-async function startRun(options) {
+async function startRun(options, operation = "run") {
+  const feedCheck = operation === "feed_availability";
   try {
-    await api("POST", "/api/run", options);
+    await api("POST", feedCheck ? "/api/feed/availability" : "/api/run", options);
     $("run-panel").hidden = true;
     wasRunning = true;
-    renderStatus({ running: true, owned: true, percent: 0, phase: "Starting", last_run_short: $("last-run").textContent });
+    renderStatus({ running: true, owned: true, percent: 0, operation, phase: "Starting",
+                   message: feedCheck ? "Checking Feed availability…" : "", last_run_short: $("last-run").textContent });
     schedule(500);
   } catch (e) { toast(e.message); }
 }
 $("run-btn").addEventListener("click", () => startRun());
+$("feed-availability").addEventListener("click", () => startRun(undefined, "feed_availability"));
 
 /* Run options: period in days + source groups; the last choice is remembered in this browser. */
 const RUN_KEY = "vr-run-options";

@@ -15,7 +15,8 @@ PHASES = {
     "prefilter": (0.55, 0.57),
     "details": (0.57, 0.62),
     "scoring": (0.62, 0.95),
-    "dedup": (0.95, 0.99),
+    "dedup": (0.95, 0.97),
+    "availability": (0.97, 0.99),
     "committing": (0.99, 1.0),
 }
 EMA_ALPHA = 0.3
@@ -52,6 +53,7 @@ class SourceStats:
 @dataclass
 class ProgressState:
     run_id: int | None = None
+    operation: str = "run"
     running: bool = False
     phase: str = "idle"
     percent: float = 0.0
@@ -82,10 +84,12 @@ class ProgressTracker:
         with self._lock:
             return asdict(self._state)
 
-    def start(self, run_id: int, started_at: str, pid: int, weights: dict[str, float],
-              sources: list[tuple[str, str]] | None = None) -> None:
+    def start(self, run_id: int | None, started_at: str, pid: int, weights: dict[str, float],
+              sources: list[tuple[str, str]] | None = None, *, operation: str = "run") -> None:
         with self._lock:
-            self._state = ProgressState(run_id=run_id, running=True, phase="collecting", started_at=started_at, pid=pid,
+            self._state = ProgressState(run_id=run_id, operation=operation, running=True,
+                                        phase="collecting" if operation == "run" else operation,
+                                        started_at=started_at, pid=pid,
                                         sources=[{"id": sid, "name": name} for sid, name in sources or []])
             self._weights = weights
             self._done_weight = 0.0

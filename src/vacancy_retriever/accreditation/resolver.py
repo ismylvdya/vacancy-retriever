@@ -143,6 +143,10 @@ def _lookup(registry: Registry, entity: dict[str, Any]) -> RegistryRecord | None
 
 def decide(details: dict[str, Any], registry: Registry) -> tuple[str, str]:
     """The status and its note from what is known about the employer (no LLM, no network)."""
+    searched = [hit for entity in details.get("gemini_entities", [])
+                if (hit := registry.find_inn(entity["inn"])) is not None and hit.active]
+    if searched:
+        return YES, "; ".join(hit.label() for hit in searched[:3]) + " (ИНН из поиска Google)"
     entities = [e for e in details.get("entities") or [] if isinstance(e, dict)]
     found = [(e, r) for e in entities if (r := _lookup(registry, e)) is not None]
     active = [r for _, r in found if r.active]
@@ -210,6 +214,20 @@ class AccreditationResolver:
         size = max(1, self._config.accreditation.batch_size)
         return [queries[i:i + size] for i in range(0, len(queries), size)]
 
+    def save_search(self, query: EmployerQuery, entities: list[dict[str, str]],
+                    previous: AccreditationRecord | None) -> AccreditationRecord:
+        assert self._registry is not None
+        details = dict(previous.details) if previous else {}
+        combined = {entity["inn"]: entity for entity in details.get("gemini_entities", []) + entities}
+        details["gemini_entities"] = list(combined.values())
+        status, note = decide(details, self._registry)
+        if status == NO:
+            status, note = self._guard_no(query.employer, status, note, details)
+        record = AccreditationRecord(query.key, query.employer, status, note, details,
+                                     self.registry_date, self._now())
+        self._repository.save(record)
+        return record
+
     async def resolve(self, batch: list[EmployerQuery]) -> list[AccreditationRecord]:
         """One LLM call for a batch of employers; every employer of the batch gets a cached record."""
         if self._registry is None or self._ask_llm is None:
@@ -224,16 +242,22 @@ class AccreditationResolver:
                                     len(batch))
         answers = {}
         for entry in reply.get("results") or []:
+            if not isinstance(entry, dict):
+                continue
             try:
                 answers[int(entry.get("input_id"))] = entry
             except (TypeError, ValueError):
                 continue
         records = []
+        cached = self._repository.get_many([query.key for query in batch])
         for index, query in enumerate(batch, 1):
             answer = answers.get(index)
             if answer is None:
                 continue  # not in the reply: asked again next run
             details = self._details(answer, candidates[index])
+            previous = cached.get(query.key)
+            if previous and "gemini_entities" in previous.details:
+                details["gemini_entities"] = previous.details["gemini_entities"]
             self._complete_entities(details)
             status, note = decide(details, self._registry)
             if status == NO:

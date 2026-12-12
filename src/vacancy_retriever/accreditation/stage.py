@@ -17,9 +17,12 @@ from typing import Any
 from ..collectors.http import PoliteHttpClient
 from ..config import AppConfig
 from ..llm.base import LlmError, LlmProvider
+from ..scoring.accreditation_text import accreditation_claim
 from ..storage import Storage
+from ..storage.items import StoredRawItem
 from ..storage.vacancies import VacancyRecord
 from .dadata import DaData
+from .gemini import GeminiInnSearch
 from .knowledge import find_group, load_knowledge
 from .names import inn_digits, valid_inn
 from .registry import Registry, RegistryRecord, RegistryStore
@@ -49,19 +52,17 @@ def candidates(config: AppConfig, storage: Storage) -> list[VacancyRecord]:
     return [r for r in storage.vacancies.feed() if r.facts is not None and r.group_no in groups]
 
 
-def _hints(record: VacancyRecord, storage: Storage) -> dict[str, str]:
+def _hints(record: VacancyRecord, raw: StoredRawItem | None) -> dict[str, str]:
     facts = record.facts
-    raw = storage.items.get(record.primary_raw_id)
     text = (raw.full_text if raw else "")[:600]
     hints = {"title": record.title, "city": facts.city if facts else "", "link": facts.link if facts else "",
              "text": text}
     return {k: v for k, v in hints.items() if v and v != "unknown"}
 
 
-def _register_hit(record: VacancyRecord, storage: Storage, registry: Registry) -> RegistryRecord | None:
+def _register_hit(raw: StoredRawItem | None, registry: Registry) -> RegistryRecord | None:
     """The employer's own INN from the source (trudvsem gives it), when that entity is active in the register.
     Not active / absent → the usual check by name: an IT company of the same group may still be accredited."""
-    raw = storage.items.get(record.primary_raw_id)
     inn = inn_digits(str((raw.meta or {}).get("employer_inn") or "")) if raw else ""
     if not inn or not valid_inn(inn):
         return None
@@ -84,18 +85,27 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     if not records:
         return summary
     knowledge = load_knowledge(config.paths.config / "accreditation_knowledge.yaml")
-    changed: list[VacancyRecord] = []
-    unresolved: list[VacancyRecord] = []
+    changed: dict[int, VacancyRecord] = {}
+    unresolved: list[tuple[VacancyRecord, StoredRawItem | None]] = []
     for record in records:
-        if record.facts is not None and record.facts.no_accreditation_sign:
+        facts = record.facts
+        if facts is None:
+            continue
+        raw = storage.items.get(record.primary_raw_id)
+        claim = accreditation_claim(raw.description) if raw is not None and not raw.multi else ""
+        if claim != facts.accreditation_claim:
+            facts.accreditation_claim = claim
+            storage.vacancies.set_facts(record.id, facts)
+            changed[record.id] = record
+        if claim or facts.no_accreditation_sign:
             continue
         name = record.employer or (record.facts.employer_name if record.facts else "")
         group = find_group(knowledge, name)
         if group is None:
-            unresolved.append(record)
+            unresolved.append((record, raw))
         elif _set(record, group.status, group.note(name)):
             storage.vacancies.set_facts(record.id, record.facts)
-            changed.append(record)
+            changed[record.id] = record
 
     if not unresolved:
         return _finish(config, storage, summary, changed)
@@ -110,18 +120,18 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     by_key: dict[str, list[VacancyRecord]] = {}
     queries: dict[str, EmployerQuery] = {}
     no_name: list[VacancyRecord] = []
-    for record in unresolved:
-        hit = _register_hit(record, storage, registry)
+    for record, raw in unresolved:
+        hit = _register_hit(raw, registry)
         if hit is not None:  # the source gave the employer's INN (trudvsem) and it is active in the register
             if _set(record, YES, f"{hit.label()} (ИНН из вакансии)"):
                 storage.vacancies.set_facts(record.id, record.facts)
-                changed.append(record)
+                changed[record.id] = record
             continue
         name = record.employer or (record.facts.employer_name if record.facts else "")
         if not known_employer(name):
             no_name.append(record)
             continue
-        query = EmployerQuery(name.strip(), _hints(record, storage))
+        query = EmployerQuery(name.strip(), _hints(record, raw))
         by_key.setdefault(query.key, []).append(record)
         queries.setdefault(query.key, query)
 
@@ -149,10 +159,31 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     try:
         resolver = AccreditationResolver(config, storage.accreditation, registry, ask if caller else None, dadata)
         cached = resolver.cached(list(queries))
-        asking = [q for k, q in queries.items() if resolver.needs_llm(cached.get(k), recheck_unknown)][: settings.max_employers_per_run]
+        limit = settings.max_employers_per_run
+        asking = [q for k, q in queries.items() if resolver.needs_llm(cached.get(k), recheck_unknown)][:limit]
+        asked: set[str] = set()
+        gemini_key = config.secrets.get("GEMINI_API_KEY") if provider_factory is not None else None
+        if gemini_key:
+            due = {query.key: query for query in asking}
+            for k, result in cached.items():
+                if result.status != YES and "gemini_entities" not in result.details:
+                    due.setdefault(k, queries[k])
+            search_batches = resolver.batches(list(due.values())[:limit])
+            gemini = GeminiInnSearch(gemini_key, settings.gemini_model, config.prompt("accreditation_inn"))
+            results = run_jobs([lambda b=b: gemini.find(b) for b in search_batches], config.llm.max_concurrency,
+                               cancel_event)
+            for batch, result in zip(search_batches, results):
+                asked.update(query.key for query in batch)
+                if isinstance(result, BaseException):
+                    summary.problem = f"IT accreditation: {result}"
+                    continue
+                for index, entities in result.items():
+                    query = batch[index - 1]
+                    cached[query.key] = resolver.save_search(query, entities, cached.get(query.key))
+            asking = [query for query in asking if query.key not in cached or cached[query.key].status != YES]
         if asking and caller is not None:
             batches = resolver.batches(asking)
-            summary.employers_asked = len(asking)
+            asked.update(query.key for query in asking)
             results = run_jobs([lambda b=b: resolver.resolve(b) for b in batches], config.llm.max_concurrency,
                                cancel_event)
             for result in results:
@@ -161,6 +192,7 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
                     continue
                 for record in result:
                     cached[record.key] = record
+        summary.employers_asked = len(asked)
     finally:
         if dadata is not None:
             dadata.close()
@@ -172,21 +204,21 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
         for vacancy in vacancies:
             if _set(vacancy, result.status, result.note):
                 storage.vacancies.set_facts(vacancy.id, vacancy.facts)
-                changed.append(vacancy)
+                changed[vacancy.id] = vacancy
     for vacancy in no_name:
         if _set(vacancy, NO, "Работодатель в вакансии не назван"):
             storage.vacancies.set_facts(vacancy.id, vacancy.facts)
-            changed.append(vacancy)
+            changed[vacancy.id] = vacancy
 
     return _finish(config, storage, summary, changed)
 
 
 def _finish(config: AppConfig, storage: Storage, summary: AccreditationSummary,
-            changed: list[VacancyRecord]) -> AccreditationSummary:
+            changed: dict[int, VacancyRecord]) -> AccreditationSummary:
     from ..pipeline.recalculate import reevaluate
 
     summary.checked = len(changed)
-    summary.moved = reevaluate(config, storage, changed, with_text=False) if changed else 0
+    summary.moved = reevaluate(config, storage, list(changed.values()), with_text=False) if changed else 0
     log.info("IT accreditation: %d vacancies updated, %d employers asked, %d moved", summary.checked,
              summary.employers_asked, summary.moved)
     return summary

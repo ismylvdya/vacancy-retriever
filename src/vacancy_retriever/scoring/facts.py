@@ -104,6 +104,7 @@ class VacancyFacts(BaseModel):
     # None = not checked (yet). The engine moves «no» out of the Russian groups (rules.yaml → it_accreditation_groups).
     it_accreditation: Literal["yes", "no", "unknown"] | None = None
     it_accreditation_note: str = ""
+    accreditation_claim: str = ""
     # Not from the LLM: why the vacancy surely has no IT accreditation without asking the register — a private person
     # or a sole proprietor, a placeholder employer, «ГПХ» / «самозанятый» in the text (rules.yaml →
     # no_it_accreditation_signals). Set again on every scoring and recalculation; "" = no such sign.
@@ -123,11 +124,13 @@ class VacancyFacts(BaseModel):
     @property
     def accreditation(self) -> Literal["yes", "no", "unknown"] | None:
         """The IT accreditation the feed acts on: a sign in the vacancy itself wins over the register check."""
+        if self.accreditation_claim:
+            return "yes"
         return "no" if self.no_accreditation_sign else self.it_accreditation
 
     @property
     def accreditation_note(self) -> str:
-        return self.no_accreditation_sign or self.it_accreditation_note
+        return self.accreditation_claim or self.no_accreditation_sign or self.it_accreditation_note
 
     @property
     def english_team(self) -> bool:

@@ -478,6 +478,7 @@ class AccreditationConfig(_Strict):
     listing_url: str = "https://api.github.com/repos/DverkaSK/gosuslugi-itorgs/contents/data"
     refresh_days: int = 7
     dadata_key_env: str = "DADATA_API_KEY"
+    gemini_model: str = "gemini-3.8-flash"
     max_employers_per_run: int = 160
     batch_size: int = 8
     recheck_unknown_days: int = 14

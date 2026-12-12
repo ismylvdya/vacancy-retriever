@@ -11,6 +11,7 @@ import re
 from typing import Any
 
 from ..config import Rules
+from .accreditation_text import accreditation_claim
 from .facts import VacancyFacts
 from .requirements import MAX_YEARS, RequirementsResolver, grade_from_labels, years_from_labels
 
@@ -61,6 +62,7 @@ class TextFacts:
             self._fill_requirements(facts, item)
             facts.russian_mention = bool(self._russian and self._russian.search(f"{item.text}\n{item.detail_text or ''}"))
         self._requirements.resolve(facts)
+        facts.accreditation_claim = "" if item.multi else accreditation_claim(item.description)
         facts.no_accreditation_sign = self._accreditation_sign(facts, item)
         return facts
 

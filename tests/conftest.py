@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from vacancy_retriever.config import AppConfig
+from vacancy_retriever.config import AppConfig, Secrets
 from vacancy_retriever.paths import ProjectPaths
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -37,7 +37,13 @@ def no_network(monkeypatch):
     def refuse(self, request):
         raise httpx.ConnectError(f"tests must not use the network: {request.url.host}", request=request)
 
+    async def refuse_async(self, request):
+        refuse(self, request)
+
     monkeypatch.setattr(httpx.HTTPTransport, "handle_request", refuse)
+    monkeypatch.setattr(httpx.AsyncHTTPTransport, "handle_async_request", refuse_async)
+    get_secret = Secrets.get
+    monkeypatch.setattr(Secrets, "get", lambda self, key: None if key == "GEMINI_API_KEY" else get_secret(self, key))
     # The pipeline asks for today's rates on every run: in tests there are none (salary tests use saved files).
     monkeypatch.setattr("vacancy_retriever.rates.RatesStore._download", staticmethod(lambda http: None))
 

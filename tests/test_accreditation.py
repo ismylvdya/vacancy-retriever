@@ -25,6 +25,7 @@ from vacancy_retriever.accreditation.stage import run_accreditation
 from vacancy_retriever.collectors.http import PoliteHttpClient
 from vacancy_retriever.config import AppConfig
 from vacancy_retriever.llm.base import LlmError, LlmProvider, LlmResponse, LlmUsage
+from vacancy_retriever.llm.codex_cli import CodexCliProvider
 from vacancy_retriever.scoring.accreditation_text import accreditation_claim
 from vacancy_retriever.scoring.engine import ScoringEngine
 from vacancy_retriever.scoring.facts import VacancyFacts
@@ -469,3 +470,24 @@ def test_gemini_without_active_inn_leaves_legacy_resolution_available(env, monke
     assert summary.employers_asked == 1 and len(provider.inputs) == 1
     assert bool(summary.problem) is search_fails
     assert storage.vacancies.get(vacancy_id).facts.accreditation == "yes"
+
+
+def test_accreditation_uses_codex_search_without_a_gemini_key(env, monkeypatch):
+    config, storage = env
+    vacancy_id = add_vacancy(storage, "Бренд СберТеха")
+    calls = []
+
+    async def complete(self, system, user, model, schema=None):
+        calls.append(self._web_search)
+        assert json.loads(user)[0]["employer"] == "Бренд СберТеха"
+        assert "legal_entities" in json.dumps(schema)
+        data = {"results": [{"input_id": 1, "legal_entities": [{"name": SBERTECH.name, "inn": SBERTECH.inn}]}]}
+        return LlmResponse(data, LlmUsage(10, 5, model=model), json.dumps(data), "chatgpt")
+
+    monkeypatch.setattr(CodexCliProvider, "complete_json", complete)
+    provider = CodexCliProvider(config.llm.codex_cli, config.paths.llm_cwd, config.llm.stage_models.resume)
+    with closing(PoliteHttpClient(0, 0)) as http:
+        summary = run_accreditation(config, storage, lambda: provider, http, threading.Event())
+    assert summary.problem is None and calls == [True]
+    facts = storage.vacancies.get(vacancy_id).facts
+    assert facts.accreditation == "yes" and SBERTECH.inn in facts.accreditation_note

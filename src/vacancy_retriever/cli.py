@@ -223,7 +223,7 @@ def cmd_accreditation(args: argparse.Namespace) -> int:
         records = None
         if args.unchecked_only:
             records = [record for record in candidates(config, storage)
-                       if record.facts.it_accreditation is None]
+                       if record.facts.accreditation is None]
         result = run_accreditation(config, storage, None if args.no_llm else (lambda: create_provider(config)),
                                    http, threading.Event(), records=records, recheck_unknown=args.recheck_unknown)
     finally:

@@ -5,10 +5,14 @@ from __future__ import annotations
 import asyncio
 import json
 import threading
+from contextlib import closing
 from datetime import timedelta
+from types import SimpleNamespace
 
+import httpx
 import pytest
 
+from vacancy_retriever.accreditation.gemini import GeminiInnSearch
 from vacancy_retriever.accreditation.names import compact, normalize, short_name, to_cyrillic, valid_inn
 from vacancy_retriever.accreditation.registry import Registry, RegistryRecord, RegistryStore
 from vacancy_retriever.accreditation.resolver import (
@@ -20,7 +24,8 @@ from vacancy_retriever.accreditation.resolver import (
 from vacancy_retriever.accreditation.stage import run_accreditation
 from vacancy_retriever.collectors.http import PoliteHttpClient
 from vacancy_retriever.config import AppConfig
-from vacancy_retriever.llm.base import LlmProvider, LlmResponse, LlmUsage
+from vacancy_retriever.llm.base import LlmError, LlmProvider, LlmResponse, LlmUsage
+from vacancy_retriever.scoring.accreditation_text import accreditation_claim
 from vacancy_retriever.scoring.engine import ScoringEngine
 from vacancy_retriever.scoring.facts import VacancyFacts
 from vacancy_retriever.storage import Storage
@@ -356,3 +361,111 @@ def test_a_sign_in_the_vacancy_needs_neither_the_register_nor_the_llm(env):
     record = storage.vacancies.get(placeholder)
     assert record.group_no == 8 and record.facts.accreditation == "no"
     assert record.facts.it_accreditation is None, "the register was not asked"
+
+
+@pytest.mark.parametrize(("text", "expected"), [
+    ("Мы — аккредитованная IT-компания.", True),
+    ("Преимущества:\n• Работа в аккредитованной ИТ‑компании", True),
+    ("Мы являемся аккредитованной российской IT-компанией.", True),
+    ("Наша компания аккредитована Минцифры.", True),
+    ("Для нас важен опыт работы в аккредитованной IT-компании.", False),
+    ("Мы сотрудничаем с аккредитованной IT-компанией.", False),
+    ("Мы — не аккредитованная IT-компания.", False),
+    ("Мы — аккредитованная IT-компания. IT-аккредитация отозвана.", False),
+])
+def test_accreditation_claim_requires_an_employer_statement(text, expected):
+    assert bool(accreditation_claim(text)) is expected
+
+
+def test_claim_in_saved_description_wins_over_name_and_prior_verdict(env, monkeypatch):
+    config, storage = env
+    vacancy_id = add_vacancy(storage, "ALFA DIGITAL LLC", it_accreditation="no",
+                             no_accreditation_sign="The vacancy mentions «ГПХ»")
+    record = storage.vacancies.get(vacancy_id)
+    assert record.group_no == 8
+    detail = "О вакансии\n" + "Обязанности и требования. " * 60 + "\nМы — аккредитованная IT-компания."
+    storage.db.execute("UPDATE raw_items SET detail_text = ? WHERE id = ?", (detail, record.primary_raw_id))
+
+    def unexpected(*args):
+        pytest.fail("No register or provider should be needed")
+
+    monkeypatch.setattr("vacancy_retriever.accreditation.stage.registry_store", unexpected)
+    with closing(PoliteHttpClient(0, 0)) as http:
+        summary = run_accreditation(config, storage, unexpected, http, threading.Event())
+    saved = storage.vacancies.get(vacancy_id)
+    assert summary.checked == 1 and saved.group_no == 7
+    assert saved.facts.accreditation == "yes" and "В вакансии" in saved.facts.accreditation_note
+
+
+def test_gemini_upgrades_a_cached_unknown_when_any_valid_inn_is_active(env, monkeypatch):
+    config, storage = env
+    vacancy_id = add_vacancy(storage, "ИТ-бренд")
+    provider = AnswerProvider({})
+    with closing(PoliteHttpClient(0, 0)) as http:
+        run_accreditation(config, storage, lambda: provider, http, threading.Event())
+        assert storage.vacancies.get(vacancy_id).facts.accreditation == "unknown"
+        monkeypatch.setattr(config, "secrets", SimpleNamespace(get={"GEMINI_API_KEY": "test"}.get))
+        provider.inputs.clear()
+
+        async def find(self, batch):
+            assert [q.employer for q in batch] == ["ИТ-бренд"]
+            return {1: [{"name": SBERBANK.name, "inn": SBERBANK.inn},
+                        {"name": SBERTECH.name, "inn": SBERTECH.inn}]}
+
+        monkeypatch.setattr(GeminiInnSearch, "find", find)
+        summary = run_accreditation(config, storage, lambda: provider, http, threading.Event())
+        assert summary.employers_asked == 1 and provider.inputs == []
+        facts = storage.vacancies.get(vacancy_id).facts
+        assert facts.accreditation == "yes" and SBERTECH.inn in facts.accreditation_note
+        assert SBERBANK.inn not in facts.accreditation_note
+        assert run_accreditation(config, storage, lambda: provider, http, threading.Event()).employers_asked == 0
+
+
+@pytest.mark.parametrize("grounded", [True, False])
+def test_gemini_reads_only_grounded_structured_json(monkeypatch, grounded):
+    async_client = httpx.AsyncClient
+
+    def respond(request):
+        body = json.loads(request.content)
+        assert request.headers["x-goog-api-key"] == "test"
+        assert body["tools"] == [{"type": "google_search"}]
+        assert body["response_format"]["mime_type"] == "application/json"
+        assert body["store"] is False
+        assert "private detail" not in body["input"]
+        data = {"results": [{"input_id": 1, "legal_entities": [
+            {"name": SBERTECH.name, "inn": SBERTECH.inn},
+            {"name": "Wrong checksum", "inn": "1234567890"},
+        ]}]}
+        steps = [{"type": "google_search_result"}] if grounded else []
+        steps.append({"type": "model_output", "content": [{"type": "text", "text": json.dumps(data)}]})
+        return httpx.Response(200, json={"steps": steps})
+
+    monkeypatch.setattr(httpx, "AsyncClient", lambda **kwargs: async_client(
+        transport=httpx.MockTransport(respond), **kwargs))
+    search = GeminiInnSearch("test", "test-model", "Use Google Search")
+    queries = [EmployerQuery("Сбер", {"text": "private detail", "city": "Москва"})]
+    if grounded:
+        assert asyncio.run(search.find(queries)) == {1: [{"name": SBERTECH.name, "inn": SBERTECH.inn}]}
+    else:
+        with pytest.raises(LlmError, match="Google Search did not run"):
+            asyncio.run(search.find(queries))
+
+
+@pytest.mark.parametrize("search_fails", [False, True])
+def test_gemini_without_active_inn_leaves_legacy_resolution_available(env, monkeypatch, search_fails):
+    config, storage = env
+    monkeypatch.setattr(config, "secrets", SimpleNamespace(get={"GEMINI_API_KEY": "test"}.get))
+    vacancy_id = add_vacancy(storage, "Яндекс")
+    provider = AnswerProvider({"Яндекс": {"identified": "high", "matching_candidates": ["c1"]}})
+
+    async def find(self, batch):
+        if search_fails:
+            raise LlmError("Gemini INN search: HTTP 429")
+        return {1: [{"name": SBERBANK.name, "inn": SBERBANK.inn}]}
+
+    monkeypatch.setattr(GeminiInnSearch, "find", find)
+    with closing(PoliteHttpClient(0, 0)) as http:
+        summary = run_accreditation(config, storage, lambda: provider, http, threading.Event())
+    assert summary.employers_asked == 1 and len(provider.inputs) == 1
+    assert bool(summary.problem) is search_fails
+    assert storage.vacancies.get(vacancy_id).facts.accreditation == "yes"

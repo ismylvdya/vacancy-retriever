@@ -19,6 +19,9 @@ refresh_days: 7
 # Ключ вписать самому в config/.env: DADATA_API_KEY=… В DaData уходит только название работодателя из вакансии.
 dadata_key_env: DADATA_API_KEY
 
+# Поиск ИНН в Google через Gemini включается ключом GEMINI_API_KEY в config/.env.
+gemini_model: gemini-3.8-flash
+
 # Не больше стольких новых работодателей за прогон (остальные — в следующий прогон; один вызов LLM на batch_size штук).
 # 160: в ленте 20.11.2026 ~160 разных работодателей в группах 6–7 — первый прогон проверит их все (~20 вызовов Haiku).
 max_employers_per_run: 160

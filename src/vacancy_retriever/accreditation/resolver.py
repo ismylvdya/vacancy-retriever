@@ -141,12 +141,16 @@ def _lookup(registry: Registry, entity: dict[str, Any]) -> RegistryRecord | None
     return next((r for r in by_name if r.active), by_name[0] if by_name else None)
 
 
+def searched_entities(details: dict[str, Any]) -> list[dict[str, str]] | None:
+    return details.get("searched_entities", details.get("gemini_entities"))
+
+
 def decide(details: dict[str, Any], registry: Registry) -> tuple[str, str]:
     """The status and its note from what is known about the employer (no LLM, no network)."""
-    searched = [hit for entity in details.get("gemini_entities", [])
+    searched = [hit for entity in searched_entities(details) or []
                 if (hit := registry.find_inn(entity["inn"])) is not None and hit.active]
     if searched:
-        return YES, "; ".join(hit.label() for hit in searched[:3]) + " (ИНН из поиска Google)"
+        return YES, "; ".join(hit.label() for hit in searched[:3]) + " (ИНН из веб-поиска)"
     entities = [e for e in details.get("entities") or [] if isinstance(e, dict)]
     found = [(e, r) for e in entities if (r := _lookup(registry, e)) is not None]
     active = [r for _, r in found if r.active]
@@ -218,8 +222,9 @@ class AccreditationResolver:
                     previous: AccreditationRecord | None) -> AccreditationRecord:
         assert self._registry is not None
         details = dict(previous.details) if previous else {}
-        combined = {entity["inn"]: entity for entity in details.get("gemini_entities", []) + entities}
-        details["gemini_entities"] = list(combined.values())
+        combined = {entity["inn"]: entity for entity in (searched_entities(details) or []) + entities}
+        details.pop("gemini_entities", None)
+        details["searched_entities"] = list(combined.values())
         status, note = decide(details, self._registry)
         if status == NO:
             status, note = self._guard_no(query.employer, status, note, details)
@@ -256,8 +261,8 @@ class AccreditationResolver:
                 continue  # not in the reply: asked again next run
             details = self._details(answer, candidates[index])
             previous = cached.get(query.key)
-            if previous and "gemini_entities" in previous.details:
-                details["gemini_entities"] = previous.details["gemini_entities"]
+            if previous and (searched := searched_entities(previous.details)) is not None:
+                details["searched_entities"] = searched
             self._complete_entities(details)
             status, note = decide(details, self._registry)
             if status == NO:

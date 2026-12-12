@@ -17,16 +17,18 @@ from typing import Any
 from ..collectors.http import PoliteHttpClient
 from ..config import AppConfig
 from ..llm.base import LlmError, LlmProvider
+from ..llm.codex_cli import CodexCliProvider
 from ..scoring.accreditation_text import accreditation_claim
 from ..storage import Storage
 from ..storage.items import StoredRawItem
 from ..storage.vacancies import VacancyRecord
 from .dadata import DaData
 from .gemini import GeminiInnSearch
+from .inn_search import SearchResults, search_input
 from .knowledge import find_group, load_knowledge
 from .names import inn_digits, valid_inn
 from .registry import Registry, RegistryRecord, RegistryStore
-from .resolver import NO, YES, AccreditationResolver, EmployerQuery, known_employer
+from .resolver import NO, YES, AccreditationResolver, EmployerQuery, known_employer, searched_entities
 
 log = logging.getLogger(__name__)
 
@@ -154,6 +156,24 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
         response = await caller.call("accreditation", system, user, model, n_items, SCHEMA)
         return response.data
 
+    search = None
+    gemini_key = config.secrets.get("GEMINI_API_KEY") if provider_factory is not None else None
+    if gemini_key:
+        gemini = GeminiInnSearch(gemini_key, settings.gemini_model, config.prompt("accreditation_inn"))
+        search = gemini.find
+    elif isinstance(provider, CodexCliProvider):
+        search_caller = LlmCaller(provider.with_web_search(), storage.llm_calls, run_id, config.llm.retries,
+                                  config.paths.data / "llm_failures")
+        search_prompt = config.prompt("accreditation_inn")
+        search_schema = SearchResults.model_json_schema()
+
+        async def search_with_codex(batch: list[EmployerQuery]) -> dict[int, list[dict[str, str]]]:
+            response = await search_caller.call("accreditation", search_prompt, search_input(batch),
+                                                model, len(batch), search_schema)
+            return SearchResults.model_validate(response.data).by_employer(len(batch))
+
+        search = search_with_codex
+
     key = config.secrets.get(settings.dadata_key_env)
     dadata = DaData(key) if key else None
     try:
@@ -162,15 +182,13 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
         limit = settings.max_employers_per_run
         asking = [q for k, q in queries.items() if resolver.needs_llm(cached.get(k), recheck_unknown)][:limit]
         asked: set[str] = set()
-        gemini_key = config.secrets.get("GEMINI_API_KEY") if provider_factory is not None else None
-        if gemini_key:
+        if search is not None:
             due = {query.key: query for query in asking}
             for k, result in cached.items():
-                if result.status != YES and "gemini_entities" not in result.details:
+                if result.status != YES and searched_entities(result.details) is None:
                     due.setdefault(k, queries[k])
             search_batches = resolver.batches(list(due.values())[:limit])
-            gemini = GeminiInnSearch(gemini_key, settings.gemini_model, config.prompt("accreditation_inn"))
-            results = run_jobs([lambda b=b: gemini.find(b) for b in search_batches], config.llm.max_concurrency,
+            results = run_jobs([lambda b=b: search(b) for b in search_batches], config.llm.max_concurrency,
                                cancel_event)
             for batch, result in zip(search_batches, results):
                 asked.update(query.key for query in batch)

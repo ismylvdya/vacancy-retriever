@@ -28,7 +28,8 @@ def check_feed_availability(
     total = len(candidates)
     update(0, total)
     findings: list[tuple[int, str]] = []
-    http = PoliteHttpClient(timeout=8, retries=0, follow_redirects=False, source_proxies=config.sources.source_proxies)
+    http = PoliteHttpClient(timeout=8, retries=0, follow_redirects=False,
+                            source_proxies=config.sources.source_proxies, source_ca_files=config.source_ca_files)
     try:
         checker = VacancyAvailability(config.sources.availability, http)
         for checked, vacancy in enumerate(candidates, 1):

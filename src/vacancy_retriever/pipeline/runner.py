@@ -152,7 +152,8 @@ class Pipeline:
         self.provider_factory = provider_factory
         self.progress = progress
         self.cancel_event = cancel_event
-        self.http_factory = http_factory or (lambda: PoliteHttpClient(source_proxies=config.sources.source_proxies))
+        self.http_factory = http_factory or (
+            lambda: PoliteHttpClient(source_proxies=config.sources.source_proxies, source_ca_files=config.source_ca_files))
         self.notifier = notifier
         self.now = now
         self.engine = ScoringEngine(config.rules)

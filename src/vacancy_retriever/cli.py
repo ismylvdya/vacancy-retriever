@@ -163,7 +163,8 @@ def cmd_check_sources(args: argparse.Namespace) -> int:
 
     config = AppConfig()
     wanted = set(args.sources.split(",")) if args.sources else None
-    http = PoliteHttpClient(min_delay=0.5, max_delay=1.0, source_proxies=config.sources.source_proxies)
+    http = PoliteHttpClient(min_delay=0.5, max_delay=1.0,
+                            source_proxies=config.sources.source_proxies, source_ca_files=config.source_ca_files)
     failures = 0
     for source in config.sources.sources:
         if wanted and source.id not in wanted:

@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from functools import cached_property
 from pathlib import Path
-from typing import Any, Literal, Pattern
+from typing import Annotated, Any, Literal, Pattern
 
 import soupsieve
 import yaml
 from datetime import time as dt_time
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
+from pydantic import BaseModel, ConfigDict, Field, StringConstraints, ValidationError, field_validator, model_validator
 
 from .paths import PATHS, ProjectPaths
 
@@ -57,11 +57,16 @@ class AvailabilityRule(_Strict):
         return value
 
 
+ExactHost = Annotated[str, StringConstraints(
+    pattern=r"^[a-zA-Z0-9][a-zA-Z0-9-]*(?:\.[a-zA-Z0-9][a-zA-Z0-9-]*)*$", to_lower=True)]
+
+
 class SourcesFile(_Strict):
     sources: list[SourceConfig]
     detail_domains: list[str] = Field(default_factory=list)
     availability: dict[str, AvailabilityRule] = Field(default_factory=dict)
-    source_proxies: dict[str, str] = Field(default_factory=dict)
+    source_proxies: dict[ExactHost, str] = Field(default_factory=dict)
+    source_ca_bundles: dict[ExactHost, str] = Field(default_factory=dict)
 
     @field_validator("sources")
     @classmethod
@@ -490,6 +495,10 @@ class AppConfig:
 
     def __init__(self, paths: ProjectPaths = PATHS):
         self.paths = paths
+
+    @property
+    def source_ca_files(self) -> dict[str, Path]:
+        return {host: self.paths.config / path for host, path in self.sources.source_ca_bundles.items()}
 
     @cached_property
     def sources(self) -> SourcesFile:

@@ -20,7 +20,17 @@
 
 # HTTPS-запросы только к указанным хостам идут через локальный SOCKS5.
 source_proxies:
-  changellenge.com: "socks5://127.0.0.1:52872"
+  changellenge.com: &local_socks5 "socks5://127.0.0.1:52872"
+  youngjunior.ru: *local_socks5
+  job.mtsbank.ru: *local_socks5
+  www.tbank.ru: *local_socks5
+
+# Отдельные TLS-хранилища только для точных HTTPS-хостов. Пути относительно config/.
+# Источник PEM: https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt
+# SHA-256 (DER): d26d2d0231b7c39f92cc738512ba54103519e4405d68b5bd703e9788ca8ecf31
+source_ca_bundles:
+  job.mtsbank.ru: "certs/russian_trusted_root_ca.pem"
+  www.tbank.ru: "certs/russian_trusted_root_ca.pem"
 
 sources:
   # ---------- Telegram (публичное веб-превью telegram.me/s/<канал>) ----------

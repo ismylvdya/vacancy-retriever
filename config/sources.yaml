@@ -24,6 +24,8 @@ source_proxies:
   youngjunior.ru: *local_socks5
   job.mtsbank.ru: *local_socks5
   www.tbank.ru: *local_socks5
+  opendata.trudvsem.ru: *local_socks5
+  trudvsem.ru: *local_socks5
 
 # Отдельные TLS-хранилища только для точных HTTPS-хостов. Пути относительно config/.
 # Источник PEM: https://gu-st.ru/content/lending/russian_trusted_root_ca_pem.crt

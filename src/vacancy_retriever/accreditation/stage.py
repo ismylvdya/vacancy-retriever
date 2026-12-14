@@ -28,7 +28,7 @@ from .inn_search import SearchResults, search_input
 from .knowledge import find_group, load_knowledge
 from .names import inn_digits, valid_inn
 from .registry import Registry, RegistryRecord, RegistryStore
-from .resolver import NO, YES, AccreditationResolver, EmployerQuery, known_employer, searched_entities
+from .resolver import UNKNOWN, YES, AccreditationResolver, EmployerQuery, known_employer, searched_entities
 
 log = logging.getLogger(__name__)
 
@@ -62,11 +62,16 @@ def _hints(record: VacancyRecord, raw: StoredRawItem | None) -> dict[str, str]:
     return {k: v for k, v in hints.items() if v and v != "unknown"}
 
 
+def _employer_inn(raw: StoredRawItem | None) -> str:
+    inn = inn_digits(str((raw.meta or {}).get("employer_inn") or "")) if raw else ""
+    return inn if len(inn) == 10 and valid_inn(inn) else ""
+
+
 def _register_hit(raw: StoredRawItem | None, registry: Registry) -> RegistryRecord | None:
     """The employer's own INN from the source (trudvsem gives it), when that entity is active in the register.
     Not active / absent → the usual check by name: an IT company of the same group may still be accredited."""
-    inn = inn_digits(str((raw.meta or {}).get("employer_inn") or "")) if raw else ""
-    if not inn or not valid_inn(inn):
+    inn = _employer_inn(raw)
+    if not inn:
         return None
     hit = registry.find_inn(inn)
     return hit if hit is not None and hit.active else None
@@ -101,7 +106,7 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
             changed[record.id] = record
         if claim or facts.no_accreditation_sign:
             continue
-        name = record.employer or (record.facts.employer_name if record.facts else "")
+        name = record.employer or facts.employer_name
         group = find_group(knowledge, name)
         if group is None:
             unresolved.append((record, raw))
@@ -122,6 +127,7 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     by_key: dict[str, list[VacancyRecord]] = {}
     queries: dict[str, EmployerQuery] = {}
     no_name: list[VacancyRecord] = []
+    source_inns: dict[int, str] = {}
     for record, raw in unresolved:
         hit = _register_hit(raw, registry)
         if hit is not None:  # the source gave the employer's INN (trudvsem) and it is active in the register
@@ -129,6 +135,8 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
                 storage.vacancies.set_facts(record.id, record.facts)
                 changed[record.id] = record
             continue
+        if inn := _employer_inn(raw):
+            source_inns[record.id] = inn
         name = record.employer or (record.facts.employer_name if record.facts else "")
         if not known_employer(name):
             no_name.append(record)
@@ -217,14 +225,38 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
 
     for key_, vacancies in by_key.items():
         result = cached.get(key_)
-        if result is None:
-            continue
         for vacancy in vacancies:
-            if _set(vacancy, result.status, result.note):
+            inn = source_inns.get(vacancy.id)
+            if result is None and not inn:
+                continue
+            status, note = (result.status, result.note) if result else (UNKNOWN, "")
+            details = result.details if result else {}
+            searched = searched_entities(details)
+            evidence = ""
+            if status == UNKNOWN:
+                identifiers = [entity["inn"] for entity in searched or []]
+                if inn:
+                    identifiers.append(inn)
+                if details.get("identified") == "high" and details.get("group_complete") is True:
+                    identifiers.extend(inn_digits(entity["inn"]) for entity in details.get("entities", [])
+                                       if valid_inn(entity.get("inn")))
+                if identifiers:
+                    evidence = "no_active_match"
+                    if searched or inn or not note:
+                        search_note = (f"ИНН {', '.join(dict.fromkeys(identifiers))}. Действующая запись не найдена "
+                                       f"в срезе реестра от {registry.snapshot_date}.")
+                        note = f"{search_note} {note}".strip()
+                elif searched is not None:
+                    evidence = "missing"
+                    note = f"Веб-поиск не подтвердил ИНН российского юрлица. {note}".strip()
+            if _set(vacancy, status, note, evidence):
                 storage.vacancies.set_facts(vacancy.id, vacancy.facts)
                 changed[vacancy.id] = vacancy
     for vacancy in no_name:
-        if _set(vacancy, NO, "Работодатель в вакансии не назван"):
+        inn = source_inns.get(vacancy.id)
+        note = (f"ИНН из вакансии {inn}. Действующая запись не найдена в срезе реестра от {registry.snapshot_date}."
+                if inn else "Работодатель в вакансии не назван, ИНН не указан.")
+        if _set(vacancy, UNKNOWN, note, "no_active_match" if inn else "missing"):
             storage.vacancies.set_facts(vacancy.id, vacancy.facts)
             changed[vacancy.id] = vacancy
 
@@ -242,11 +274,12 @@ def _finish(config: AppConfig, storage: Storage, summary: AccreditationSummary,
     return summary
 
 
-def _set(vacancy: VacancyRecord, status: str, note: str) -> bool:
+def _set(vacancy: VacancyRecord, status: str, note: str, evidence: str = "") -> bool:
     facts = vacancy.facts
     assert facts is not None
-    if facts.it_accreditation == status and facts.it_accreditation_note == note:
+    if (facts.it_accreditation, facts.it_accreditation_note, facts.it_inn_evidence) == (status, note, evidence):
         return False
     facts.it_accreditation = status  # type: ignore[assignment]
     facts.it_accreditation_note = note
+    facts.it_inn_evidence = evidence  # type: ignore[assignment]
     return True

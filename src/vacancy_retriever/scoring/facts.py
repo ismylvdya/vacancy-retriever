@@ -104,6 +104,7 @@ class VacancyFacts(BaseModel):
     # None = not checked (yet). The engine moves «no» out of the Russian groups (rules.yaml → it_accreditation_groups).
     it_accreditation: Literal["yes", "no", "unknown"] | None = None
     it_accreditation_note: str = ""
+    it_inn_evidence: Literal["", "missing", "no_active_match"] = ""
     accreditation_claim: str = ""
     # Not from the LLM: why the vacancy surely has no IT accreditation without asking the register — a private person
     # or a sole proprietor, a placeholder employer, «ГПХ» / «самозанятый» in the text (rules.yaml →

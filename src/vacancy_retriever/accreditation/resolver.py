@@ -8,8 +8,8 @@ hired by the IT one. So an employer is checked as a group of companies:
    brand), and — when DADATA_API_KEY is set — DaData's legal entities with that name;
 2. the LLM (one call per batch of employers) says which real company this is, how sure it is, which candidates belong
    to the same group, and adds legal entities it knows (name + INN);
-3. the CODE decides: an active register record among them → «yes»; the company is surely identified, its INNs are
-   real (check digit) and none is active in the register → «no»; anything else → «unknown».
+3. the CODE decides: an active register record among them → «yes»; a fully identified group whose entries were
+   all annulled → «no». Absence from a dated register snapshot leaves the result «unknown».
 
 «unknown» never hides a vacancy: it stays in its group with an orange tag. Results are cached per employer name in
 the database; on a new register snapshot «yes» / «no» are re-decided from the stored entities without the LLM.
@@ -163,13 +163,13 @@ def decide(details: dict[str, Any], registry: Registry) -> tuple[str, str]:
     # bank or an unlisted IT subsidiary is not a «no» (VK: «Одноклассники» annulled, ООО «ВК» active).
     if details.get("identified") == "high" and details.get("russian") is True and details.get("group_complete") is True:
         annulled = [r for _, r in found if not r.active]
-        if annulled:
+        if annulled and len(annulled) == len(entities):
             return NO, "; ".join(dict.fromkeys(r.label() for r in annulled[:3]))
         real = [e for e in entities if valid_inn(e.get("inn"))]
         checked = [e for e in real if e.get("source") == "dadata"] or real
         if checked:
             names = "; ".join(f"{e.get('name') or '?'} (ИНН {inn_digits(e.get('inn'))})" for e in checked[:3])
-            return NO, f"{names} — нет в реестре"
+            return UNKNOWN, f"{names} — нет действующей записи в срезе реестра от {registry.snapshot_date}"
     return UNKNOWN, note or "Не удалось точно определить юрлицо компании"
 
 

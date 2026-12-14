@@ -63,3 +63,10 @@ def test_collector_walks_every_query_and_pages():
     assert {r.params["text"] for r in transport.requests} == {"аналитик данных", "python"}
     assert all(r.path.endswith("/region/7700000000000") for r in transport.requests)
     assert all(r.params["modifiedFrom"] == "2026-11-01T00:00:00Z" for r in transport.requests)
+
+    transport.requests.clear()
+    cursor = SourceCursor(last_published_at=datetime(2026, 11, 8, tzinfo=UTC))
+    ctx = CollectContext(cursor, datetime(2026, 11, 1, tzinfo=UTC), 1, lambda _id: False)
+    partial = collector.collect(ctx)
+    assert partial.status == "truncated" and partial.new_cursor == cursor
+    assert all(r.params["modifiedFrom"] == "2026-11-07T00:00:00Z" for r in transport.requests)

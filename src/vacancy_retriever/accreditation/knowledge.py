@@ -15,10 +15,14 @@ class EmployerGroup(BaseModel):
 
     aliases: list[str]
     inns: list[str]
-    status: Literal['yes', 'no']
+    status: Literal['yes', 'no', 'unknown']
     keep_legal_form: bool = False
 
     def note(self, name: str) -> str:
+        if self.status == 'unknown':
+            if self.inns:
+                return f'{name} (ИНН {", ".join(self.inns)}) — аккредитация не подтверждена'
+            return f'{name} — ИНН российского юрлица не подтверждён'
         inns = f' (ИНН {", ".join(self.inns) or "—"})'
         return f'{name}{inns} — локальная база аккредитации'
 

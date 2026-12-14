@@ -110,7 +110,8 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
         group = find_group(knowledge, name)
         if group is None:
             unresolved.append((record, raw))
-        elif _set(record, group.status, group.note(name)):
+        elif _set(record, group.status, group.note(name),
+                  ("no_active_match" if group.inns else "missing") if group.status == UNKNOWN else ""):
             storage.vacancies.set_facts(record.id, record.facts)
             changed[record.id] = record
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from base64 import urlsafe_b64encode
 from email.message import EmailMessage
 
 import httpx
@@ -50,6 +51,47 @@ def test_office_abroad():
 
 def test_superjob_links_lose_the_login_token():
     assert real_path("https://www.superjob.ru/ml/r/L3N1cGVyLXJlc3VtZSNidXk/?i=6a9e533cb07dc7.78647427") == "/super-resume#buy"
+
+
+def test_superjob_alert_follows_public_vacancy_id_and_reads_detail(config):
+    load_parsers()
+    encoded = urlsafe_b64encode(b"/vacancy/show.html?id=123&id_subs=456").decode().rstrip("=")
+    tracking = f"https://www.superjob.ru/ml/r/{encoded}/?i=login-token"
+    listing = "https://www.superjob.ru/vacancy/show.html?id=123"
+    message = letter(
+        "SuperJob <nobody@host.superjob.ru>",
+        f"<table><tr><td><a href='{listing}'>Открыть вакансию</a>"
+        f"<h2><a href='{tracking}'>Аналитик</a></h2>"
+        f"<div><a href='{tracking}'>Компания, г. Москва</a></div></td></tr></table>"
+        "<a href='https://example.com/vacancy/show.html?id=789'>Другая ссылка</a>"
+        "<p><a href='https://www.superjob.ru/vakansii/data-234.html?i=secret'>Data Analyst</a></p>",
+    )
+    rule = SenderRule(match="superjob.ru", name="SuperJob", parser="superjob")
+    result = items_from_message("yandex", "yandex", "6", message, rule)
+    assert result.triage is None
+    item, legacy = result.items
+    assert item.external_id == "superjob:123"
+    assert item.title == "Аналитик" and item.meta["location"] == "Москва"
+    assert item.meta["company"] == "Компания"
+    assert item.url == item.detail_url == listing
+    assert legacy.detail_url == "https://www.superjob.ru/vakansii/data-234.html"
+
+    posting = '<script type="application/ld+json">{"@type":"JobPosting","description":"<p>Требования</p><p>SQL</p>"}</script>'
+
+    def respond(request: httpx.Request) -> httpx.Response:
+        if str(request.url) == listing:
+            return httpx.Response(302, headers={"Location": "/vakansii/analitik-123.html"})
+        assert request.url.path in ("/vakansii/analitik-123.html", "/vakansii/data-234.html")
+        return httpx.Response(200, text=posting if request.url.path.endswith("-123.html") else "<h1>Архив</h1>")
+
+    http = PoliteHttpClient(min_delay=0, max_delay=0, transport=httpx.MockTransport(respond))
+    try:
+        collector = EmailCollector(SourceConfig(id="yandex", type="email", name="Yandex"), http)
+        assert collector.can_fetch_detail(listing, set(config.sources.detail_domains))
+        assert collector.fetch_detail_page(item).text == "Требования\nSQL"
+        assert collector.fetch_detail_page(legacy) is None
+    finally:
+        http.close()
 
 
 def test_changellenge_tracker_links_are_decoded():

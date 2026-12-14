@@ -21,6 +21,7 @@ from ..registry import register
 from .generic import decoded_header, message_date, message_text, parse_generic
 from .imap import ImapFactory, Mailbox, MailError
 from .parsers import DETAIL_PARSERS, PARSERS, DetailResult, IgnoreLetter, UnknownLetter, load_parsers
+from .parsers import superjob
 from .triage import job_related, triage_item
 
 log = logging.getLogger(__name__)
@@ -296,8 +297,11 @@ class EmailCollector(Collector):
                 log.info("Notice: first %s letter (%s)", template, subject)
 
     def fetch_detail_page(self, item: RawItem) -> DetailPage | None:
-        if (item.meta.get('email') or {}).get('parser') == 'hh_ru':
+        parser = (item.meta.get("email") or {}).get("parser")
+        if parser == "hh_ru":
             return self._hh_page(item)
+        if parser == "superjob":
+            return superjob.fetch_page(self.http, item.detail_url) if item.detail_url else None
         return super().fetch_detail_page(item)
 
     def _hh_page(self, item: RawItem) -> DetailPage | None:

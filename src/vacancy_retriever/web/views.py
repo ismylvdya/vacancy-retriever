@@ -86,9 +86,9 @@ EMAIL_ONLY_TITLE = ("Evaluated from the job-alert letter only (title, company, c
 WAVE_TITLE = "The letter announces an internship wave / open recruitment, not one vacancy"
 ACCREDITATION_FLAGS = {
     "yes": ("IT accredited", "ok"), "no": ("No IT accreditation", "muted"),
-    "unknown": ("INN unknown", "orange"), None: ("IT accreditation not checked", "plain"),
+    "unknown": ("ИНН unknown", "orange"), None: ("IT accreditation not checked", "plain"),
 }
-INN_NOT_FOUND_TAG = "INN not found"
+INN_NOT_FOUND_TAG = "ИНН not found"
 
 
 WAVE_TAG = "Internship wave"

@@ -1,4 +1,4 @@
-"""DaData «suggest party»: Russian legal entities by name (INN, OKVED, address). Optional — needs DADATA_API_KEY in
+"""DaData «suggest party»: Russian legal entities by name (ИНН, OKVED, address). Optional — needs DADATA_API_KEY in
 config/.env (free registration at dadata.ru; tariffs and limits — on their site). Without the key the resolver
 works from the register and the LLM only, and is more often unsure.
 Only the employer's name from a vacancy is sent (never anything about the user)."""

@@ -77,13 +77,13 @@ def test_decision_yes_no_unknown():
     # …but a big group may have an unlisted IT subsidiary (VK: «Одноклассники» annulled, ООО «ВК» active) → unknown
     assert decide({**bank, "group_complete": False}, reg)[0] == "unknown"
     assert decide({k: v for k, v in bank.items() if k != "group_complete"}, reg)[0] == "unknown", "old cache rows"
-    # The absence of a valid INN from a snapshot does not prove lack of accreditation.
+    # The absence of a valid ИНН from a snapshot does not prove lack of accreditation.
     absent = {"identified": "high", "russian": True, "group_complete": True,
               "entities": [{"name": "ООО Ромашка", "inn": "7710140679"}]}
     assert decide(absent, reg)[0] == "unknown"
     # the same but the LLM is not sure which company it is → unknown
     assert decide({**absent, "identified": "medium"}, reg)[0] == "unknown"
-    # an invented INN (bad check digit) is no proof of anything → unknown
+    # an invented ИНН (bad check digit) is no proof of anything → unknown
     made_up = {"identified": "high", "russian": True, "group_complete": True,
                "entities": [{"name": "ООО Ромашка", "inn": "7710140678"}]}
     assert decide(made_up, reg)[0] == "unknown"
@@ -186,8 +186,8 @@ def test_stage_marks_the_feed_and_keeps_unconfirmed_employers_visible(env, monke
 
     for vacancy_id in (romashka, no_name):
         flags = CardBuilder(config, storage).build(state[vacancy_id]).flags
-        assert "INN not found" in flags
-        assert "INN unknown" not in flags
+        assert "ИНН not found" in flags
+        assert "ИНН unknown" not in flags
     # cached: a second pass asks nothing; «unknown» is asked again only after recheck_unknown_days
     again = AnswerProvider({})
     assert run_accreditation(config, storage, lambda: again, PoliteHttpClient(0, 0), threading.Event()).employers_asked == 0
@@ -275,7 +275,7 @@ def test_resolver_keeps_employers_missing_from_the_reply_for_later(env):
 
 
 def test_the_employer_inn_from_the_source_needs_no_llm(env, monkeypatch):
-    """trudvsem gives the employer's INN: active in the register → «yes» at once; otherwise the usual check by name."""
+    """trudvsem gives the employer's ИНН: active in the register → «yes» at once; otherwise the usual check by name."""
     config, storage = env
     monkeypatch.setattr("vacancy_retriever.accreditation.stage.load_knowledge", lambda path: {})
     tech = add_vacancy(storage, "АО Сбертех")
@@ -288,7 +288,7 @@ def test_the_employer_inn_from_the_source_needs_no_llm(env, monkeypatch):
     assert storage.vacancies.get(tech).facts.it_accreditation == "yes"
     assert "ИНН из вакансии" in storage.vacancies.get(tech).facts.it_accreditation_note
     assert [e["employer"] for batch in provider.inputs for e in batch] == ["ПАО Сбербанк"], \
-        "an annulled INN is not «no» by itself: the group may have an accredited IT company"
+        "an annulled ИНН is not «no» by itself: the group may have an accredited IT company"
 
 
 def test_local_knowledge_resolves_aliases_before_register_and_llm(env, monkeypatch):
@@ -319,7 +319,7 @@ def test_local_knowledge_resolves_aliases_before_register_and_llm(env, monkeypat
 
 
 def test_entities_named_without_an_inn_are_found_by_name(env, monkeypatch):
-    """The LLM knows «ООО СберТех» but not its INN: the register by the exact name gives it → yes."""
+    """The LLM knows «ООО СберТех» but not its ИНН: the register by the exact name gives it → yes."""
     config, storage = env
     vacancy = add_vacancy(storage, "СберЛизинг")
     provider = AnswerProvider({"СберЛизинг": {"identified": "high", "russian_company": True,
@@ -469,7 +469,7 @@ def test_gemini_without_active_inn_leaves_legacy_resolution_available(env, monke
 
     async def find(self, batch):
         if search_fails:
-            raise LlmError("Gemini INN search: HTTP 429")
+            raise LlmError("Gemini ИНН search: HTTP 429")
         return {1: [{"name": SBERBANK.name, "inn": SBERBANK.inn}]}
 
     monkeypatch.setattr(GeminiInnSearch, "find", find)

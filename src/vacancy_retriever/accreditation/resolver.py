@@ -7,7 +7,7 @@ hired by the IT one. So an employer is checked as a group of companies:
 1. candidates are found by code: register records whose name starts like the brand (also in Cyrillic for a Latin
    brand), and — when DADATA_API_KEY is set — DaData's legal entities with that name;
 2. the LLM (one call per batch of employers) says which real company this is, how sure it is, which candidates belong
-   to the same group, and adds legal entities it knows (name + INN);
+   to the same group, and adds legal entities it knows (name + ИНН);
 3. the CODE decides: an active register record among them → «yes»; a fully identified group whose entries were
    all annulled → «no». Absence from a dated register snapshot leaves the result «unknown».
 
@@ -275,7 +275,7 @@ class AccreditationResolver:
 
     def _guard_no(self, employer: str, status: str, note: str, details: dict[str, Any]) -> tuple[str, str]:
         """A «no» from the LLM's list alone is not trusted:
-        - none of the entities looks like the brand (Haiku once gave Wink the INN of «СК Росгосстрах Жизнь») → unknown;
+        - none of the entities looks like the brand (Haiku once gave Wink the ИНН of «СК Росгосстрах Жизнь») → unknown;
         - an ACTIVE entity literally named like the brand (register, then DaData) may be the group's IT company the
           LLM forgot (VK → ООО «ВК» 7743001840) → unknown."""
         assert self._registry is not None
@@ -293,8 +293,8 @@ class AccreditationResolver:
         return status, note
 
     def _complete_entities(self, details: dict[str, Any]) -> None:
-        """Entities the LLM named without an INN (it never invents one): the register by exact name, then DaData by
-        name — «ООО Икс 5 Диджитал» gets its INN and can be checked."""
+        """Entities the LLM named without an ИНН (it never invents one): the register by exact name, then DaData by
+        name — «ООО Икс 5 Диджитал» gets its ИНН and can be checked."""
         assert self._registry is not None
         known = {e.get("inn") for e in details["entities"] if e.get("inn")}
         for entity in list(details["entities"]):

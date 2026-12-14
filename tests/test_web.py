@@ -534,7 +534,7 @@ def test_vacancy_tag_filter_uses_card_tags_in_feed_and_processed(client):
         html = BeautifulSoup(client.get(path).text, "html.parser")
         tags = [option["value"] for option in html.select('input[name="tag"]')]
         assert set(tags[:5]) == {
-            "IT accredited", "No IT accreditation", "INN unknown", "IT accreditation not checked", "INN not found",
+            "IT accredited", "No IT accreditation", "ИНН unknown", "IT accreditation not checked", "ИНН not found",
         }
         assert "Reported" in tags[5:]
         for tag in ("E-mail only", "Reported"):
@@ -554,7 +554,7 @@ def test_tag_filter_lists_all_tags_when_search_has_no_matches(client, path):
     }
     assert options == dict.fromkeys((
         "Internship wave", "Russian-speaking", "English team", "Informal", "E-mail only", "Reported",
-        "IT accredited", "No IT accreditation", "INN unknown", "IT accreditation not checked", "INN not found",
+        "IT accredited", "No IT accreditation", "ИНН unknown", "IT accreditation not checked", "ИНН not found",
     ), "0")
     selected = html.select_one('input[name="tag"][value="IT accredited"]')
     assert selected.has_attr("checked")

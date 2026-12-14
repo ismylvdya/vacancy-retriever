@@ -246,8 +246,7 @@ if (applySidebar) {
     const action = control.dataset.app;
     try {
       if (action === "letter") {
-        const data = await api("GET", `/api/applications/${id}/letter`);
-        await writeClipboard(data.text);
+        await api("POST", `/api/applications/${id}/letter/copy`);
         toast("Cover letter copied");
         return;
       }

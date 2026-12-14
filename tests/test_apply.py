@@ -399,6 +399,38 @@ def test_apply_from_the_feed_and_sidebar_api(env, monkeypatch):
         assert client.get("/api/applications").json()["sections"] == []
 
 
+def test_cover_letter_action_copies_saved_text(env, monkeypatch):
+    from subprocess import CalledProcessError, CompletedProcess
+
+    letter = "Добрый день!\n\nБуду рад обсудить детали!\n"
+    application = env.storage.applications.create(env.vacancy_id, utcnow(), state=ApplicationState.DONE)
+    calls = []
+    exit_status = 0
+
+    def run(args, **kwargs):
+        calls.append((args, kwargs["input"]))
+        if exit_status:
+            raise CalledProcessError(exit_status, args)
+        return CompletedProcess(args, 0)
+
+    monkeypatch.setattr("vacancy_retriever.apply.service.subprocess.run", run)
+    app = create_app(env.config, env.storage, port=PORT, applications=env.service)
+    with TestClient(app, base_url=f"http://127.0.0.1:{PORT}") as client:
+        url = f"/api/applications/{application.id}/letter/copy"
+        assert client.post(url, headers=ORIGIN).status_code == 404
+        env.storage.applications.update(application.id, letter=letter)
+        assert client.post(url, headers={"Origin": "https://example.com"}).status_code == 403
+        assert client.get(url).status_code == 405
+        assert calls == []
+        assert client.post(url, headers=ORIGIN).json() == {"ok": True}
+        assert calls == [(["pbcopy"], letter.encode("utf-8"))]
+
+        exit_status = 1
+        failed = client.post(url, headers=ORIGIN)
+        assert failed.status_code == 500
+        assert failed.json()["detail"] == "Could not copy to the system clipboard"
+
+
 def test_pdf_action_reveals_file_and_copies_only_its_name(env, tmp_path, monkeypatch):
     from subprocess import CompletedProcess
 

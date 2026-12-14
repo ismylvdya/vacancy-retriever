@@ -28,11 +28,11 @@ class ApplicationRepository:
 
     def create(self, vacancy_id: int, due_at: datetime, kind: str = "apply",
                state: ApplicationState = ApplicationState.QUEUED) -> Application:
-        now = to_iso(utcnow())
+        now = utcnow().isoformat(timespec="microseconds")
         cursor = self.db.execute(
-            "INSERT INTO applications(vacancy_id, state, due_at, created_at, updated_at, kind)"
-            " VALUES (?, ?, ?, ?, ?, ?)",
-            (vacancy_id, state, to_iso(due_at), now, now, kind),
+            "INSERT INTO applications(vacancy_id, state, due_at, created_at, updated_at, kind, generated_at)"
+            " VALUES (?, ?, ?, ?, ?, ?, ?)",
+            (vacancy_id, state, to_iso(due_at), now, now, kind, now if state == ApplicationState.DONE else None),
         )
         application = self.get(int(cursor.lastrowid or 0))
         assert application is not None
@@ -46,8 +46,12 @@ class ApplicationRepository:
             return
         values = [to_iso(v) if isinstance(v, datetime) else v for v in fields.values()]
         assignments = ", ".join(f"{name} = ?" for name in fields)
+        now = utcnow().isoformat(timespec="microseconds")
+        if fields.get("state") == ApplicationState.DONE:
+            assignments += ", generated_at = CASE WHEN state = 'done' THEN generated_at ELSE ? END"
+            values.append(now)
         self.db.execute(f"UPDATE applications SET {assignments}, updated_at = ? WHERE id = ?",
-                        (*values, to_iso(utcnow()), application_id))
+                        (*values, now, application_id))
 
     def delete(self, application_id: int) -> None:
         self.db.execute("DELETE FROM applications WHERE id = ?", (application_id,))
@@ -64,10 +68,10 @@ class ApplicationRepository:
         return cursor.rowcount > 0
 
     def restart(self, application_id: int, due_at: datetime, kind: str, state: ApplicationState) -> None:
-        now = to_iso(utcnow())
+        now = utcnow().isoformat(timespec="microseconds")
         self.db.execute(
             "UPDATE applications SET generation = generation + 1, kind = ?, state = ?, due_at = ?,"
-            " created_at = ?, updated_at = ?, step = NULL, note_path = NULL, note_mine = NULL,"
+            " created_at = ?, updated_at = ?, generated_at = NULL, step = NULL, note_path = NULL, note_mine = NULL,"
             " folder_id = NULL, folder_url = NULL, materials_json = NULL, pdf_path = NULL, pdf_file_id = NULL,"
             " pdf_url = NULL, letter = NULL, provided_pdf = NULL, provided_letter = NULL,"
             " skills = NULL, error = NULL, warning = NULL, stats_json = NULL,"
@@ -107,7 +111,8 @@ class ApplicationRepository:
         rows = self.db.query(
             "SELECT a.* FROM applications a JOIN vacancies v ON v.id = a.vacancy_id"
             " WHERE a.dismissed = 0 AND v.staged = 0 AND v.user_status <> 'new'"
-            " ORDER BY a.created_at DESC, a.id DESC"
+            " ORDER BY CASE WHEN a.state = 'done' THEN COALESCE(a.generated_at, a.updated_at) ELSE a.created_at END DESC,"
+            " a.id DESC"
         )
         return [Application.from_row(r) for r in rows]
 

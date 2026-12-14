@@ -186,6 +186,7 @@ CREATE TABLE IF NOT EXISTS applications (
     dismissed INTEGER NOT NULL DEFAULT 0,
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL,
+    generated_at TEXT,
     kind TEXT NOT NULL DEFAULT 'apply', -- apply (▶) | not_now (N: only the Obsidian note with the skills)
     note_mine TEXT,                    -- what the app last wrote into «### моё» (user edits are kept)
     stats_json TEXT                    -- {"steps": {step: seconds}} for Statistics → Applies
@@ -259,7 +260,7 @@ class Database:
                  ("llm_calls", "five_hour", "REAL"), ("llm_calls", "seven_day", "REAL"),
                  ("llm_calls", "five_hour_resets_at", "INTEGER"),
                  ("applications", "kind", "TEXT NOT NULL DEFAULT 'apply'"), ("applications", "note_mine", "TEXT"),
-                 ("applications", "stats_json", "TEXT"),
+                 ("applications", "stats_json", "TEXT"), ("applications", "generated_at", "TEXT"),
                  ("applications", "with_cv", "INTEGER NOT NULL DEFAULT 1"),
                  ("applications", "with_letter", "INTEGER NOT NULL DEFAULT 1"),
                  ("applications", "generation", "INTEGER NOT NULL DEFAULT 1"),
@@ -269,6 +270,8 @@ class Database:
             columns = {row[1] for row in conn.execute(f"PRAGMA table_info({table})")}
             if column not in columns:
                 conn.execute(f"ALTER TABLE {table} ADD COLUMN {column} {kind}")
+                if (table, column) == ("applications", "generated_at"):
+                    conn.execute("UPDATE applications SET generated_at = updated_at WHERE state = 'done'")
 
     def _connection(self) -> sqlite3.Connection:
         conn = getattr(self._local, "conn", None)

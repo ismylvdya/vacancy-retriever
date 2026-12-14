@@ -22,6 +22,7 @@ from ..collectors.base import (
     SourceNotConfigured,
 )
 from ..collectors.http import BlockedError, PoliteHttpClient, is_forbidden
+from ..collectors.email.collector import EmailCollector
 from ..collectors.registry import collector_for
 from ..config import AppConfig, SourceConfig
 from .. import traffic
@@ -35,7 +36,7 @@ from ..storage import Storage
 from ..storage.items import StoredRawItem
 from ..storage.runs import SourceRunRecord
 from ..storage.vacancies import NewVacancy
-from ..timeutil import format_local, local, to_iso, utcnow
+from ..timeutil import format_local, from_iso, local, to_iso, utcnow
 from .availability import check_feed_availability
 from .dedup import RawDeduplicator, compare_vacancies, dedup_key
 from .llm_stage import DedupJudge, LlmCaller, ScoredItem, VacancyScorer, run_jobs
@@ -698,20 +699,28 @@ class Pipeline:
             self.storage.runs.update_source_counts(run_id, row["source_id"], row["passed"] or 0, row["to_feed"] or 0)
 
     def _after_commit(self, summary: RunSummary) -> None:
-        """Mail flags: only for e-mails fully evaluated in this run, only after the commit."""
+        """Mark fully evaluated mail after commit, including confirmed retries from earlier failures."""
         processed: dict[str, list[dict[str, Any]]] = defaultdict(list)
         ids = sorted(self._scored_previous)
         marks = ",".join("?" * len(ids)) or "NULL"
         rows = self.storage.db.query(
-            "SELECT source_id, meta_json FROM raw_items WHERE meta_json LIKE '%\"email\"%'"
-            f" AND status != 'pending_llm' AND (run_id = ? OR id IN ({marks}))",
+            "SELECT r.id, r.run_id, r.source_id, r.meta_json, r.published_at"
+            " FROM raw_items r WHERE r.staged = 0 AND r.meta_json LIKE '%\"email\"%'"
+            f" AND r.status != 'pending_llm' AND (r.run_id = ? OR r.id IN ({marks}) OR EXISTS ("
+            " SELECT 1 FROM source_runs s WHERE s.run_id = r.run_id AND s.source_id = r.source_id"
+            " AND s.alert = 'mail_flags'))",
             (summary.run_id, *ids),
         )
         pending_uids = self._pending_email_uids()
         for row in rows:
             meta = json.loads(row["meta_json"] or "{}")
             email_meta = meta.get("email") or {}
-            if meta.get("leave_unread"):  # not about work (mail triage): the letter is not touched
+            collector = self._collectors.get(row["source_id"])
+            if collector is None or meta.get("leave_unread"):
+                continue
+            retry = row["run_id"] != summary.run_id and row["id"] not in self._scored_previous
+            if retry and (not isinstance(collector, EmailCollector) or not collector.matches_unread(
+                    meta, from_iso(row["published_at"]), self.config.mail.senders)):
                 continue
             if email_meta and (row["source_id"], str(email_meta.get("uid"))) not in pending_uids:
                 processed[row["source_id"]].append(meta)

@@ -1,11 +1,12 @@
 from __future__ import annotations
 
+import imaplib
 import logging
 import threading
 from collections import defaultdict
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 from email.message import Message
 from typing import Any, ClassVar
 
@@ -58,7 +59,7 @@ def items_from_message(source_id: str, mailbox_id: str, uid: str, message: Messa
     published = message_date(message)
     subject = decoded_header(message, "Subject")
     meta: dict[str, Any] = {"email": {"mailbox": mailbox_id, "uid": uid, "sender": rule.name, "subject": subject,
-                                      "parser": rule.parser}}
+                                      "parser": rule.parser, "message_id": message_id}}
 
     def ignored(reason: str) -> LetterItems:
         # One hidden item per letter: no LLM, shown in Processed → Hidden, the letter is marked after the commit.
@@ -110,6 +111,8 @@ class EmailCollector(Collector):
         self._search: JobSearchLookup | None = None
         self._hh_descriptions: HhDescriptions | None = None
         self._stop = threading.Event()
+        self._uidvalidity: bytes | None = None
+        self._unseen_headers: dict[str, Message] = {}
 
     def bind_stop(self, event: threading.Event) -> None:
         self._stop = event
@@ -189,6 +192,8 @@ class EmailCollector(Collector):
         return config, Mailbox(mailbox, login, password, config.mail.processed_label, **kwargs)
 
     def collect(self, ctx: CollectContext) -> CollectResult:
+        self._uidvalidity = None
+        self._unseen_headers.clear()
         config, mailbox = self._mailbox()
         load_parsers()
         since = max(ctx.since, ctx.since.replace(microsecond=0))
@@ -208,12 +213,13 @@ class EmailCollector(Collector):
         letters_for_llm = 0
         try:
             with mailbox:
-                mailbox.select(readonly=True)
+                self._uidvalidity = mailbox.select(readonly=True)
                 # Senders are matched here, not by IMAP SEARCH FROM: Yandex does not find "hh.ru" in "noreply@hh.ru".
                 for uid, header in mailbox.unseen_headers(oldest):
                     ctx.check_cancel()
                     if archived(header, config.mail.archived_senders):
                         continue  # in the archive (mail.yaml → archived_senders): not read, not touched
+                    self._unseen_headers[uid] = header
                     rule = sender_rule(header, config.mail.senders)
                     message_id = (header.get("Message-ID") or f"{mailbox.config.id}:{uid}").strip()
                     if rule is None and (not triage.enabled or message_id in checked
@@ -329,6 +335,21 @@ class EmailCollector(Collector):
             self._detail_cache[item.detail_url] = result
         return result
 
+    def matches_unread(self, meta: dict[str, Any], published_at: datetime | None,
+                       senders: list[SenderRule]) -> bool:
+        """Match a failed flag operation to a letter seen in the current mailbox."""
+        email = meta.get("email") or {}
+        header = self._unseen_headers.get(str(email.get("uid")))
+        if not self._uidvalidity or header is None:
+            return False
+        if message_id := email.get("message_id"):
+            current_id = (header.get("Message-ID") or f"{email['mailbox']}:{email['uid']}").strip()
+            return message_id == current_id
+        rule = sender_rule(header, senders)
+        return bool(rule and rule.name == email.get("sender")
+                    and published_at is not None and published_at == message_date(header)
+                    and email.get("subject") == decoded_header(header, "Subject"))
+
     def after_commit(self, processed_meta: list[dict[str, Any]]) -> list[str]:
         uids: dict[str, set[str]] = defaultdict(set)
         for meta in processed_meta:
@@ -340,7 +361,7 @@ class EmailCollector(Collector):
         try:
             _, mailbox = self._mailbox()
             with mailbox:
-                mailbox.mark_processed(sorted(uids.get(mailbox.config.id, set()), key=int))
-        except (MailError, SourceNotConfigured, SourceError) as exc:
+                mailbox.mark_processed(sorted(uids.get(mailbox.config.id, set()), key=int), self._uidvalidity)
+        except (MailError, SourceNotConfigured, SourceError, imaplib.IMAP4.error, OSError) as exc:
             return [str(exc)]
         return []

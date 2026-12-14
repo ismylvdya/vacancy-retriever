@@ -3,12 +3,15 @@ from __future__ import annotations
 import imaplib
 import logging
 import re
+import ssl
 from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 from email import message_from_bytes
 from email.message import Message
 from email.policy import default as default_policy
+
+import truststore
 
 from ... import traffic
 from ...config import MailboxConfig
@@ -25,6 +28,10 @@ class MailError(Exception):
     pass
 
 
+def _connect_imap(host: str, port: int) -> imaplib.IMAP4_SSL:
+    return imaplib.IMAP4_SSL(host, port, ssl_context=truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT), timeout=20)
+
+
 @dataclass
 class FetchedMessage:
     uid: str
@@ -36,7 +43,7 @@ class Mailbox:
     """Read-only IMAP access (BODY.PEEK) plus post-commit labelling / moving."""
 
     def __init__(self, config: MailboxConfig, login: str, password: str, label: str,
-                 factory: ImapFactory = imaplib.IMAP4_SSL):
+                 factory: ImapFactory = _connect_imap):
         self.config = config
         self._login = login
         self._password = password
@@ -72,8 +79,10 @@ class Mailbox:
             raise MailError(f"{self.config.name}: {action} failed: {data!r}")
         return data
 
-    def select(self, readonly: bool) -> None:
+    def select(self, readonly: bool) -> bytes | None:
         self._check(self.imap.select(utf7.quoted(self.config.folder), readonly=readonly), "SELECT")
+        _, values = self.imap.response("UIDVALIDITY")
+        return values[0] if values else None
 
     def search_from(self, sender: str, since: datetime) -> list[str]:
         criteria = f'(UNSEEN SINCE {since.strftime("%d-%b-%Y")} FROM "{sender}")'
@@ -122,12 +131,14 @@ class Mailbox:
             return
         raise MailError(f"{self.config.name}: server rejected label/folder '{self._label}': {text}")
 
-    def mark_processed(self, uids: list[str]) -> None:
+    def mark_processed(self, uids: list[str], expected_uidvalidity: bytes | None = None) -> None:
         """Seen + label (Gmail) or Seen + move to the folder (other servers)."""
         if not uids:
             return
+        uidvalidity = self.select(readonly=False)
+        if expected_uidvalidity is not None and uidvalidity != expected_uidvalidity:
+            raise MailError(f"{self.config.name}: mailbox UIDVALIDITY changed before marking letters")
         self.ensure_label()
-        self.select(readonly=False)
         uid_set = ",".join(uids)
         self._check(self.imap.uid("STORE", uid_set, "+FLAGS", r"(\Seen)"), "STORE \\Seen")
         if self.config.kind == "gmail":

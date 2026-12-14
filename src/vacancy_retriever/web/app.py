@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import hashlib
 import logging
-import re
 from datetime import timedelta
 from urllib.parse import urlencode
 from pathlib import Path
@@ -55,8 +54,8 @@ class StatusChange(BaseModel):
             return "не успел"
         if self.skip_action == "no_it_accreditation":
             inn = self.inn.strip()
-            if not re.fullmatch(r"[0-9]{10}(?:[0-9]{2})?", inn):
-                raise ValueError("Enter an ИНН with 10 or 12 digits")
+            if not inn:
+                raise ValueError("Enter one or more ИНН")
             return f"не является аккредитованной IT компанией, ИНН: {inn}"
         raise ValueError("The selected Skip option does not accept an ИНН")
 

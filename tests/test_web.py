@@ -336,6 +336,8 @@ def test_reported_vacancy_stays_in_feed_until_status_changes(client):
     ({"skip_action": "too_late"}, "не успел"),
     ({"skip_action": "no_it_accreditation", "inn": " 7707083893 "},
      "не является аккредитованной IT компанией, ИНН: 7707083893"),
+    ({"skip_action": "no_it_accreditation", "inn": "7707083893, 001, 7736632467"},
+     "не является аккредитованной IT компанией, ИНН: 7707083893, 001, 7736632467"),
 ])
 def test_skip_options_save_a_report_and_skip(client, details, comment):
     vacancy_id = client.vacancy_id
@@ -359,11 +361,11 @@ def test_skip_options_save_a_report_and_skip(client, details, comment):
     assert client.storage.vacancies.reports()[vacancy_id][0]["text"] == comment
 
 
-def test_invalid_skip_inn_does_not_change_report_or_status(client):
+def test_blank_skip_inn_does_not_change_report_or_status(client):
     vacancy_id = client.vacancy_id
     client.storage.vacancies.save_report(vacancy_id, "старый комментарий")
     response = client.post(f"/api/vacancies/{vacancy_id}/status",
-                           json={"status": "skipped", "skip_action": "no_it_accreditation", "inn": "77xxx"},
+                           json={"status": "skipped", "skip_action": "no_it_accreditation", "inn": "   "},
                            headers=ORIGIN)
     assert response.status_code == 400
     assert client.storage.vacancies.get(vacancy_id).user_status == "new"

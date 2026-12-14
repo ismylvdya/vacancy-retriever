@@ -68,7 +68,7 @@ def _employer_inn(raw: StoredRawItem | None) -> str:
 
 
 def _register_hit(raw: StoredRawItem | None, registry: Registry) -> RegistryRecord | None:
-    """The employer's own INN from the source (trudvsem gives it), when that entity is active in the register.
+    """The employer's own ИНН from the source (trudvsem gives it), when that entity is active in the register.
     Not active / absent → the usual check by name: an IT company of the same group may still be accredited."""
     inn = _employer_inn(raw)
     if not inn:
@@ -130,7 +130,7 @@ def run_accreditation(config: AppConfig, storage: Storage, provider_factory: Cal
     source_inns: dict[int, str] = {}
     for record, raw in unresolved:
         hit = _register_hit(raw, registry)
-        if hit is not None:  # the source gave the employer's INN (trudvsem) and it is active in the register
+        if hit is not None:  # the source gave the employer's ИНН (trudvsem) and it is active in the register
             if _set(record, YES, f"{hit.label()} (ИНН из вакансии)"):
                 storage.vacancies.set_facts(record.id, record.facts)
                 changed[record.id] = record

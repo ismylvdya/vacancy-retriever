@@ -1,4 +1,4 @@
-"""The shared request and response format for searching for employers' INNs."""
+"""The shared request and response format for searching for employers' ИНН."""
 
 import json
 import re
@@ -30,7 +30,7 @@ class SearchResults(BaseModel):
         answers: dict[int, list[dict[str, str]]] = {}
         for result in self.results:
             if not 1 <= result.input_id <= batch_size or result.input_id in answers:
-                raise LlmError("INN search: invalid employer ID")
+                raise LlmError("ИНН search: invalid employer ID")
             by_inn = {entity.inn: entity.model_dump() for entity in result.legal_entities
                       if entity.name.strip() and re.fullmatch("[0-9]{10}", entity.inn) and valid_inn(entity.inn)}
             answers[result.input_id] = list(by_inn.values())

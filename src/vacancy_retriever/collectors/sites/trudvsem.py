@@ -1,6 +1,6 @@
 """«Работа России» (trudvsem.ru): the open state API, opendata.trudvsem.ru (decision of the user 20.11.2026).
 
-Every vacancy carries the employer's INN and OGRN — the IT accreditation check takes it straight from the register,
+Every vacancy carries the employer's ИНН and OGRN — the IT accreditation check takes it straight from the register,
 without the LLM (accreditation/stage.py). The API returns full descriptions: no detail pages are fetched.
 Contacts of recruiters (names, phones, e-mails) are never stored.
 """

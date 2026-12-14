@@ -1,7 +1,7 @@
 """The register of accredited IT organisations, as a local file.
 
 Since October 2022 the Ministry publishes no full register (only a one-company search on Gosuslugi). A full snapshot
-with INN and status (active / annulled) is kept on GitHub by a third party: github.com/DverkaSK/gosuslugi-itorgs
+with ИНН and status (active / annulled) is kept on GitHub by a third party: github.com/DverkaSK/gosuslugi-itorgs
 (files data/YYYY-MM-DD.json; checked 20.11.2026: snapshot of 03.11.2026, 40 282 records, 19 104 active).
 The newest snapshot is downloaded into data/it_registry/ and looked for again every `refresh_days`.
 A file put there by hand (same format) is used too: the newest date in the name wins.
@@ -47,7 +47,7 @@ class RegistryRecord:
 
 
 class Registry:
-    """Index of one snapshot: by INN, by normalised name and by name-word prefix (to find a brand's companies)."""
+    """Index of one snapshot: by ИНН, by normalised name and by name-word prefix (to find a brand's companies)."""
 
     def __init__(self, records: list[RegistryRecord], snapshot_date: str):
         self.snapshot_date = snapshot_date
@@ -56,7 +56,7 @@ class Registry:
         self.by_name: dict[str, list[RegistryRecord]] = {}
         words: dict[str, set[int]] = {}
         for index, record in enumerate(records):
-            # One INN can have an old annulled record and a new active one: the active one wins.
+            # One ИНН can have an old annulled record and a new active one: the active one wins.
             previous = self.by_inn.get(record.inn)
             if previous is None or (record.active and not previous.active):
                 self.by_inn[record.inn] = record

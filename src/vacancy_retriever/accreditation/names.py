@@ -1,4 +1,4 @@
-"""Company names and INNs: normalising legal names, transliteration of brands, the INN check digit."""
+"""Company names and ИНН: normalising legal names, transliteration of brands, the ИНН check digit."""
 
 from __future__ import annotations
 
@@ -61,7 +61,7 @@ def inn_digits(value: str | None) -> str:
 
 
 def valid_inn(value: str | None) -> bool:
-    """The check digits of a 10-digit (organisation) or 12-digit INN: a made-up number almost never passes."""
+    """The check digits of a 10-digit (organisation) or 12-digit ИНН: a made-up number almost never passes."""
     inn = inn_digits(value)
     if len(inn) == 10:
         weights = (2, 4, 10, 3, 5, 9, 4, 6, 8)

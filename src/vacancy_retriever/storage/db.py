@@ -228,7 +228,7 @@ CREATE TABLE IF NOT EXISTS employer_accreditation (
     key TEXT PRIMARY KEY,              -- normalised employer name (accreditation/resolver.py → employer_key)
     employer TEXT NOT NULL,
     status TEXT NOT NULL,              -- yes | no | unknown
-    note TEXT,                         -- the legal entity / INN it was decided by, or why it is unknown
+    note TEXT,                         -- the legal entity / ИНН it was decided by, or why it is unknown
     entities_json TEXT,
     registry_date TEXT,                -- snapshot of the register used
     checked_at TEXT NOT NULL

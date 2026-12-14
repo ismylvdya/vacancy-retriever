@@ -33,15 +33,15 @@ class GeminiInnSearch:
                 response.raise_for_status()
             steps = response.json()["steps"]
             if not any(step["type"] == "google_search_result" for step in steps):
-                raise LlmError("Gemini INN search: Google Search did not run")
+                raise LlmError("Gemini ИНН search: Google Search did not run")
             outputs = [step["content"] for step in steps if step["type"] == "model_output"]
             text = "".join(part["text"] for part in outputs[-1] if part["type"] == "text")
             results = SearchResults.model_validate_json(text, strict=True)
         except httpx.HTTPStatusError as exc:
-            raise LlmError(f"Gemini INN search: HTTP {exc.response.status_code}") from exc
+            raise LlmError(f"Gemini ИНН search: HTTP {exc.response.status_code}") from exc
         except httpx.RequestError as exc:
-            raise LlmError(f"Gemini INN search: {type(exc).__name__}") from exc
+            raise LlmError(f"Gemini ИНН search: {type(exc).__name__}") from exc
         except (ValueError, KeyError, IndexError, TypeError) as exc:
-            raise LlmError("Gemini INN search: invalid response") from exc
+            raise LlmError("Gemini ИНН search: invalid response") from exc
 
         return results.by_employer(len(batch))

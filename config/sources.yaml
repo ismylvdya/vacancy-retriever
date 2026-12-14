@@ -98,7 +98,7 @@ sources:
   # Фильтры — с сайтов, по ссылкам пользователя. Опрашиваются, даже если вакансий мало или нет (ничего не пропустить).
   # Ozon (career.ozon.ru, ozon.tech) не подключён: оба сайта отвечают антибот-проверкой, её не обходим.
   # mtsbank: job.mtsbank.ru/vacancies?specialization=…&city=138 (138 = Москва).
-  - {id: mtsbank, type: mtsbank, name: "МТС Банк", url: "https://job.mtsbank.ru/vacancies", max_pages: 3, posts_per_day: 2, params: {city: 138, specializations: [307, 295, 296, 297, 299, 319, 287, 308, 309, 316, 323, 301, 303, 306, 407, 405, 472, 360, 567]}, groups: [6, 7]}
+  - {id: mtsbank, type: mtsbank, name: "МТС Банк", url: "https://job.mtsbank.ru/vacancies", icon: mts.png, max_pages: 3, posts_per_day: 2, params: {city: 138, specializations: [307, 295, 296, 297, 299, 319, 287, 308, 309, 316, 323, 301, 303, 306, 407, 405, 472, 360, 567]}, groups: [6, 7]}
   # tbank: тело запроса, которое сайт шлёт по ссылке tbank.ru/career/vacancies/all/moscow/?direction=…&profession=…
   #   (направления аналитика/данные и IT-разработка; профессии data, ml, аналитика; опыт 0 и 1–5 лет; стажёр и middle;
   #   офис и гибрид). Даты публикации в списке нет: новые берутся по номеру.

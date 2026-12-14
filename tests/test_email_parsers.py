@@ -76,7 +76,9 @@ def test_superjob_alert_follows_public_vacancy_id_and_reads_detail(config):
     assert item.url == item.detail_url == listing
     assert legacy.detail_url == "https://www.superjob.ru/vakansii/data-234.html"
 
-    posting = '<script type="application/ld+json">{"@type":"JobPosting","description":"<p>Требования</p><p>SQL</p>"}</script>'
+    posting = ('<script type="application/ld+json">{"@type":"JobPosting","description":"<p>Требования</p><p>SQL</p>"}</script>'
+               '<div class="f-test-vacancy-base-info"><span>Опыт работы от 3 лет</span></div>'
+               '<aside>Опыт работы от 1 года</aside>')
 
     def respond(request: httpx.Request) -> httpx.Response:
         if str(request.url) == listing:
@@ -88,7 +90,9 @@ def test_superjob_alert_follows_public_vacancy_id_and_reads_detail(config):
     try:
         collector = EmailCollector(SourceConfig(id="yandex", type="email", name="Yandex"), http)
         assert collector.can_fetch_detail(listing, set(config.sources.detail_domains))
-        assert collector.fetch_detail_page(item).text == "Требования\nSQL"
+        detail = collector.fetch_detail_page(item)
+        assert detail.text == "Требования\nSQL"
+        assert detail.page_meta == ["Опыт работы от 3 лет"]
         assert collector.fetch_detail_page(legacy) is None
     finally:
         http.close()

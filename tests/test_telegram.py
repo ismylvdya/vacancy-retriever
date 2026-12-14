@@ -49,6 +49,33 @@ def test_rvc_first_line_parsing():
     assert item.meta["required_languages"] == ["en", "ru"]
 
 
+def test_rvc_loads_only_the_public_vacancy_link_from_its_post():
+    target = "https://app.rvc.global/vacancy/view/marshall-ai-data-analyst-727527"
+    html = f"""<div class="tgme_widget_message" data-post="revacancy/12">
+      <div class="tgme_widget_message_text">⬜ AI Data Analyst<br>
+        <a href="https://outside.example/vacancy">Other link</a>
+        <a href="{target}?utm_source=telegram">Контакты и полное описание</a>
+      </div>
+    </div>"""
+    [vacancy], _ = parse_channel_page(html, "revacancy")
+    [generic], _ = parse_channel_page(html, "other_channel")
+    assert vacancy.detail_url == target
+    assert generic.detail_url is None
+
+    def respond(request):
+        assert str(request.url) == target
+        return httpx.Response(200, text="<main><div class='vacancy-description'>"
+                                       "<p>Обязателен опыт с ИИ-агентами</p></div></main>")
+
+    http = PoliteHttpClient(0, 0, transport=httpx.MockTransport(respond))
+    try:
+        collector = TelegramCollector(SourceConfig(id="revacancy", type="telegram", name="RVC"), http)
+        detail = collector.fetch_detail_page(vacancy)
+        assert detail.text.endswith("Обязателен опыт с ИИ-агентами")
+    finally:
+        http.close()
+
+
 class _PagedTransport(httpx.BaseTransport):
     """Serves the sample page; every `before=` page is empty."""
 

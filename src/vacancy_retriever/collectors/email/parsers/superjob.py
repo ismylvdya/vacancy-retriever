@@ -19,6 +19,7 @@ _HOST = "www.superjob.ru"
 _REDIRECT = re.compile(r"/ml/r/([A-Za-z0-9_-]+=*)/?")
 _VACANCY = re.compile(r"/vakansii/[^/\s]+-([0-9]+)\.html")
 _BY_ID = "/vacancy/show.html"
+_EXPERIENCE_LABEL = re.compile(r"опыт работы\b.{0,60}", re.I)
 
 
 def real_path(href: str) -> str:
@@ -95,6 +96,9 @@ def fetch_page(http: PoliteHttpClient, url: str) -> DetailPage | None:
     if final is None or final[1] != target[1]:
         return None
     soup = BeautifulSoup(response.content, "lxml")
+    header = soup.select_one(".f-test-vacancy-base-info")
+    labels = list(dict.fromkeys(line for line in header.stripped_strings
+                                if _EXPERIENCE_LABEL.fullmatch(line))) if header else []
     for script in soup.find_all("script", type="application/ld+json"):
         try:
             posting = json.loads(script.string or "")
@@ -106,5 +110,5 @@ def fetch_page(http: PoliteHttpClient, url: str) -> DetailPage | None:
         if isinstance(description, str):
             text = "\n".join(BeautifulSoup(description, "lxml").stripped_strings)
             if text:
-                return DetailPage(text)
+                return DetailPage(text, labels)
     return None

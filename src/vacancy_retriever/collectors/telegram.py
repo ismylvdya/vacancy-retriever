@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import re
 from datetime import datetime
+from urllib.parse import urlsplit, urlunsplit
 
 from bs4 import BeautifulSoup, Tag
 
-from .base import PAGE_META, CollectContext, Collector, CollectResult, RawItem, SourceCursor, SourceError, page_meta_lines
+from .base import PAGE_META, CollectContext, Collector, CollectResult, DetailPage, RawItem, SourceCursor, SourceError, page_meta_lines
 from .registry import register
+from .sites._common import fragment_text
 
 TELEGRAM_BASE = "https://telegram.me"
 
@@ -19,6 +21,17 @@ _FLAG_TO_LANG = {
 }
 _RVC_LANG_LINE = re.compile(r"(Требуемые языки|Required languages):\s*([^\n]*)")
 _RVC_GRADES = ("intern", "junior", "middle", "senior", "lead", "head", "director", "c-level")
+_RVC_VACANCY_PATH = re.compile(r"/vacancy/view/[a-z0-9-]+-\d+/?")
+
+
+def rvc_detail_url(url: str) -> str | None:
+    try:
+        parts = urlsplit(url)
+    except ValueError:
+        return None
+    if parts.scheme == "https" and parts.netloc == "app.rvc.global" and _RVC_VACANCY_PATH.fullmatch(parts.path):
+        return urlunsplit(("https", parts.netloc, parts.path.rstrip("/"), "", ""))
+    return None
 
 
 def post_url(channel: str, post_id: str) -> str:
@@ -42,7 +55,8 @@ def parse_channel_page(html: str, channel: str) -> tuple[list[RawItem], str | No
         _, _, post_id = message["data-post"].partition("/")
         if not post_id.isdigit():
             continue
-        text = message_text(message.select_one(".tgme_widget_message_text"))
+        body = message.select_one(".tgme_widget_message_text")
+        text = message_text(body)
         if not text:
             continue
         time_tag = message.select_one(".tgme_widget_message_date time[datetime]") or message.select_one(
@@ -59,6 +73,9 @@ def parse_channel_page(html: str, channel: str) -> tuple[list[RawItem], str | No
         )
         if channel.lower() in RVC_CHANNELS:
             enrich_rvc(item)
+            if body is not None:
+                item.detail_url = next((url for link in body.select("a[href]")
+                                        if (url := rvc_detail_url(link["href"]))), None)
         items.append(item)
     return items, (avatar.get("src") if avatar else None)
 
@@ -91,6 +108,17 @@ class TelegramCollector(Collector):
     def page_url(self, before: str | None) -> str:
         base = f"{TELEGRAM_BASE}/s/{self.channel}"
         return f"{base}?before={before}" if before else base
+
+    def fetch_detail_page(self, item: RawItem) -> DetailPage | None:
+        url = rvc_detail_url(item.detail_url or "")
+        if self.channel.lower() not in RVC_CHANNELS or not url:
+            return None
+        response = self.http.get(url)
+        if rvc_detail_url(str(response.url)) != url:
+            return None
+        description = BeautifulSoup(response.content, "lxml").select_one("main .vacancy-description")
+        text = fragment_text(str(description)) if description else ""
+        return DetailPage(f"{item.text}\n\n{text}") if text else None
 
     def collect(self, ctx: CollectContext) -> CollectResult:
         last_id = int(ctx.cursor.last_id) if ctx.cursor.last_id else None

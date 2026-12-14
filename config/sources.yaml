@@ -18,6 +18,10 @@
 # Добавить Telegram-канал = одна строка по образцу ниже
 # (id = имя канала из ссылки telegram.me/<канал>).
 
+# HTTPS-запросы только к указанным хостам идут через локальный SOCKS5.
+source_proxies:
+  changellenge.com: "socks5://127.0.0.1:52872"
+
 sources:
   # ---------- Telegram (публичное веб-превью telegram.me/s/<канал>) ----------
   - {id: serbiawork,             type: telegram, name: "Serbia Work",            url: "https://telegram.me/serbiawork",             posts_per_day: 2,   max_pages: 5, groups: [1, 2, 4]}
@@ -100,8 +104,8 @@ sources:
   # при желании params.categories: [it, construction, warehousing, ...].
   - {id: ovdejobs, type: ovdejobs, name: "Ovde Jobs", url: "https://ovdejobs.com/vacancies/?_job_city=belgrade", max_pages: 3, posts_per_day: 3, params: {cities: [belgrade, remote]}, groups: [2]}
   - {id: changellenge, type: changellenge, name: "Changellenge", url: "https://changellenge.com/vacancy/filter/work_experience-is-less_year-or-no_experience/type_vacancy-is-vacancy/indystry-is-analytics/apply/", max_pages: 2, posts_per_day: 0.3, groups: []}
-  # youngjunior: собственный JSON API сайта; specialities = разделы (ml_engineer, data_scientist, analyst_data).
-  - {id: youngjunior, type: youngjunior, name: "YoungJunior", url: "https://youngjunior.ru/ml-engineer/jobs?sortMode=date", max_pages: 3, posts_per_day: 9, params: {specialities: [ml_engineer, data_scientist, analyst_data], remote: false}, groups: [3, 6, 7]}
+  # youngjunior: API зависает на больших ответах. 15 страниц по 10 сохраняют лимит 150 вакансий.
+  - {id: youngjunior, type: youngjunior, name: "YoungJunior", url: "https://youngjunior.ru/ml-engineer/jobs?sortMode=date", max_pages: 15, posts_per_day: 9, params: {specialities: [ml_engineer, data_scientist, analyst_data], remote: false, page_size: 10}, groups: [3, 6, 7]}
   # hirify: listings — ссылки фильтров сайта hirify.me (их можно скопировать из адресной строки браузера).
   #   Вторая — ссылка пользователя от 20.11.2026 (Москва / Россия: офис, гибрид, удалёнка; junior, trainee) + специализации
   #   DS / ML / аналитика: без них ~530 вакансий всех профессий, с ними ~40.

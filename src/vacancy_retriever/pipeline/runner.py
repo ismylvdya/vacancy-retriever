@@ -143,7 +143,7 @@ class Pipeline:
         provider_factory: Callable[[], LlmProvider],
         progress: ProgressTracker,
         cancel_event: threading.Event,
-        http_factory: Callable[[], PoliteHttpClient] = PoliteHttpClient,
+        http_factory: Callable[[], PoliteHttpClient] | None = None,
         notifier: Callable[[str], None] | None = None,
         now: Callable[[], datetime] = utcnow,
     ):
@@ -152,7 +152,7 @@ class Pipeline:
         self.provider_factory = provider_factory
         self.progress = progress
         self.cancel_event = cancel_event
-        self.http_factory = http_factory
+        self.http_factory = http_factory or (lambda: PoliteHttpClient(source_proxies=config.sources.source_proxies))
         self.notifier = notifier
         self.now = now
         self.engine = ScoringEngine(config.rules)

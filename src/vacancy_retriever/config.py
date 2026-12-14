@@ -61,6 +61,7 @@ class SourcesFile(_Strict):
     sources: list[SourceConfig]
     detail_domains: list[str] = Field(default_factory=list)
     availability: dict[str, AvailabilityRule] = Field(default_factory=dict)
+    source_proxies: dict[str, str] = Field(default_factory=dict)
 
     @field_validator("sources")
     @classmethod

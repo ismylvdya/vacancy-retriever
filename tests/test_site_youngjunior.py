@@ -25,6 +25,7 @@ class _ApiTransport(httpx.BaseTransport):
         self.requests: list[httpx.URL] = []
 
     def handle_request(self, request: httpx.Request) -> httpx.Response:
+        assert request.headers.get("connection") == "close"
         self.requests.append(request.url)
         skip = int(request.url.params["skip"])
         items = [{**item, "id": item["id"] + skip * 1000} for item in PAYLOAD["items"]]

@@ -18,7 +18,8 @@ from ..apply.drive import DriveParent, GoogleDrive
 from ..apply.manual import ManualCvPicker, ManualError, ManualIntake
 from ..apply.models import ApplyError
 from ..apply.service import (
-    PARENT_FILE, ApplicationService, create_application_service, create_drive, open_obsidian_note, reveal_in_finder,
+    PARENT_FILE, ApplicationService, copy_to_clipboard, create_application_service, create_drive,
+    open_obsidian_note, reveal_in_finder,
 )
 from ..config import Secrets, AppConfig, SourceConfig
 from .. import notices
@@ -503,12 +504,23 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
             raise HTTPException(500, str(exc)) from exc
         return {"ok": True}
 
-    @app.get("/api/applications/{application_id}/letter")
-    def application_letter(application_id: int) -> dict[str, str]:
+    def ready_letter(application_id: int) -> str:
         found = _application(application_id)
         if not found.letter:
             raise HTTPException(404, "The letter is not ready yet")
-        return {"text": found.letter}
+        return found.letter
+
+    @app.get("/api/applications/{application_id}/letter")
+    def application_letter(application_id: int) -> dict[str, str]:
+        return {"text": ready_letter(application_id)}
+
+    @app.post("/api/applications/{application_id}/letter/copy")
+    def copy_application_letter(application_id: int) -> dict[str, bool]:
+        try:
+            copy_to_clipboard(ready_letter(application_id))
+        except ApplyError as exc:
+            raise HTTPException(500, str(exc)) from exc
+        return {"ok": True}
 
     @app.post("/api/vacancies/{vacancy_id}/report")
     def report_vacancy(vacancy_id: int, report: Report) -> dict[str, Any]:

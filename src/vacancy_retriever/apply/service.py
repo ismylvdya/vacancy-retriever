@@ -178,15 +178,22 @@ def open_obsidian_note(path: Path) -> None:
         raise ApplyError("Could not open the note in Obsidian") from exc
 
 
+def copy_to_clipboard(text: str) -> None:
+    try:
+        subprocess.run(["pbcopy"], input=text.encode("utf-8"), check=True, timeout=5,
+                       env={**os.environ, "LC_ALL": "en_US.UTF-8"})
+    except (OSError, subprocess.SubprocessError) as exc:
+        raise ApplyError("Could not copy to the system clipboard") from exc
+
+
 def reveal_in_finder(path: Path) -> bool:
     if not path.exists():
         return False
     if subprocess.run(["open", "-R", str(path)], check=False).returncode != 0:
         return False
     try:
-        subprocess.run(["pbcopy"], input=path.name.encode("utf-8"), check=True,
-                       env={**os.environ, "LC_ALL": "en_US.UTF-8"})
-    except (OSError, subprocess.CalledProcessError) as exc:
+        copy_to_clipboard(path.name)
+    except ApplyError as exc:
         raise ApplyError("Finder opened, but the PDF filename could not be copied") from exc
     return True
 

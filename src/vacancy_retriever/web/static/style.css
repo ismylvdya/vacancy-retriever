@@ -301,8 +301,7 @@ body.running .feed-content { display: none; }
 .report-actions { display: flex; gap: 8px; }
 .skip-dialog { width: min(320px, 92vw); }
 .skip-dialog label { display: block; margin-top: 12px; }
-.skip-dialog input { width: 100%; margin: 4px 0 12px; padding: 7px 10px; font: inherit;
-  color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.skip-dialog textarea { margin: 4px 0 12px; }
 .skip-dialog .report-actions { justify-content: flex-end; }
 /* «Add vacancy»: a quiet dashed button on top of the sidebar; its window (user, 20.11.2026) */
 .add-vacancy { display: block; width: 100%; margin: 0 0 calc(2 * var(--space-5)); padding: 6px 10px; font: inherit;

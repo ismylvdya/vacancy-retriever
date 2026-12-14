@@ -437,8 +437,8 @@ $("skip-inn-form").addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!skipInnRow || skipInnOk.disabled) return;
   const inn = skipInn.value.trim();
-  if (!/^[0-9]{10}([0-9]{2})?$/.test(inn)) {
-    toast("Enter an ИНН with 10 or 12 digits");
+  if (!inn) {
+    toast("Enter one or more ИНН");
     skipInn.focus();
     return;
   }

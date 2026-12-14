@@ -94,7 +94,9 @@ class YoungJuniorCollector(Collector):
         for page in range(1, ctx.max_pages + 1):
             ctx.check_cancel()
             ctx.on_page(page)
-            payload = self.http.get_json(API_URL, **self.query((page - 1) * page_size, page_size))
+            # The API can stall on a reused connection even with a small response.
+            payload = self.http.get_json(API_URL, headers={"Connection": "close"},
+                                         **self.query((page - 1) * page_size, page_size))
             if not isinstance(payload, dict):
                 raise SourceError("youngjunior: unexpected API payload")
             items, has_more = parse_vacancies(payload)

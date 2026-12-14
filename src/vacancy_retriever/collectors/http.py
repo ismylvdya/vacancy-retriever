@@ -6,6 +6,7 @@ import ssl
 import re
 import threading
 import time
+from collections.abc import Mapping
 from urllib.parse import urlparse
 
 import httpx
@@ -64,12 +65,14 @@ class PoliteHttpClient:
         transport: httpx.BaseTransport | None = None,
         *,
         follow_redirects: bool = True,
+        source_proxies: dict[str, str] | None = None,
     ):
         self._min_delay = min_delay
         self._max_delay = max_delay
         self._retries = retries
         self._last_request = 0.0
         self._lock = threading.Lock()
+        verify = _system_trust()
         self._client = httpx.Client(
             headers={
                 "User-Agent": USER_AGENT,
@@ -79,7 +82,9 @@ class PoliteHttpClient:
             timeout=timeout,
             follow_redirects=follow_redirects,
             transport=transport,
-            verify=_system_trust(),
+            verify=verify,
+            mounts={f"https://{host}": httpx.HTTPTransport(proxy=proxy, verify=verify)
+                    for host, proxy in (source_proxies or {}).items()},
         )
 
     def close(self) -> None:
@@ -88,8 +93,8 @@ class PoliteHttpClient:
     def get_text(self, url: str, **params: object) -> str:
         return self.get(url, **params).text
 
-    def get_json(self, url: str, **params: object) -> object:
-        response = self.get(url, **params)
+    def get_json(self, url: str, *, headers: Mapping[str, str] | None = None, **params: object) -> object:
+        response = self.get(url, headers=headers, **params)
         try:
             return response.json()
         except ValueError as exc:
@@ -99,7 +104,7 @@ class PoliteHttpClient:
     def get_bytes(self, url: str) -> bytes:
         return self.get(url).content
 
-    def get(self, url: str, **params: object) -> httpx.Response:
+    def get(self, url: str, *, headers: Mapping[str, str] | None = None, **params: object) -> httpx.Response:
         if is_forbidden(url):
             raise ForbiddenDomainError(f"Refusing to open {url}: domain is on the never-open list")
         last_exc: Exception | None = None
@@ -107,7 +112,7 @@ class PoliteHttpClient:
             self._pause()
             try:
                 target = httpx.URL(url).copy_merge_params(params) if params else url
-                response = self._client.get(target)
+                response = self._client.get(target, headers=headers)
                 traffic.add(traffic.response_size(response))
             except httpx.TransportError as exc:
                 last_exc = exc

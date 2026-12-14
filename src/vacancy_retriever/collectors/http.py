@@ -7,6 +7,7 @@ import re
 import threading
 import time
 from collections.abc import Mapping
+from pathlib import Path
 from urllib.parse import urlparse
 
 import httpx
@@ -42,15 +43,29 @@ def is_forbidden(url: str) -> bool:
 
 
 def _system_trust() -> ssl.SSLContext | bool:
-    """Certificates are checked by the system store (macOS Keychain), like Safari — decision of the user 20.11.2026:
-    job.mtsbank.ru and tbank.ru are signed by the Russian Trusted Root CA, which is in the Keychain, not in certifi.
-    Verification itself is never switched off."""
+    """Use the system trust store for sources that have no dedicated trust configuration."""
     try:
         import truststore
 
         return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
     except ImportError:
         return True
+
+
+def _source_transports(
+    source_proxies: Mapping[str, str],
+    source_ca_files: Mapping[str, Path],
+    system_trust: ssl.SSLContext | bool,
+) -> dict[str, httpx.BaseTransport]:
+    transports: dict[str, httpx.BaseTransport] = {}
+    for host in sorted(source_proxies.keys() | source_ca_files.keys()):
+        verify = system_trust
+        if host in source_ca_files:
+            # This context trusts only the configured bundle and still verifies the server hostname.
+            verify = ssl.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+            verify.load_verify_locations(cafile=source_ca_files[host])
+        transports[f"https://{host}"] = httpx.HTTPTransport(proxy=source_proxies.get(host), verify=verify)
+    return transports
 
 
 class PoliteHttpClient:
@@ -65,7 +80,8 @@ class PoliteHttpClient:
         transport: httpx.BaseTransport | None = None,
         *,
         follow_redirects: bool = True,
-        source_proxies: dict[str, str] | None = None,
+        source_proxies: Mapping[str, str] | None = None,
+        source_ca_files: Mapping[str, Path] | None = None,
     ):
         self._min_delay = min_delay
         self._max_delay = max_delay
@@ -83,8 +99,7 @@ class PoliteHttpClient:
             follow_redirects=follow_redirects,
             transport=transport,
             verify=verify,
-            mounts={f"https://{host}": httpx.HTTPTransport(proxy=proxy, verify=verify)
-                    for host, proxy in (source_proxies or {}).items()},
+            mounts=_source_transports(source_proxies or {}, source_ca_files or {}, verify),
         )
 
     def close(self) -> None:

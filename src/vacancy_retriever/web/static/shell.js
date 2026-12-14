@@ -70,10 +70,6 @@ function setSettingsOpen(open) {
   if (open) window.Settings.show(); else window.Settings.closed();
 }
 $("settings-btn").addEventListener("click", () => setSettingsOpen(!document.body.classList.contains("settings-open")));
-document.addEventListener("keydown", (event) => {
-  if (event.key !== "Escape" || !document.body.classList.contains("settings-open")) return;
-  setSettingsOpen(false);
-});
 
 /* ---------- Apply sidebar: ▶ puts a vacancy into the purgatory; Generate makes the note and what is checked (CV, letter).
    Sections and their order come from the server (views.SIDEBAR_SECTIONS). ---------- */

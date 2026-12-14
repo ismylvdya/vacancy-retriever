@@ -544,6 +544,37 @@ document.addEventListener("click", (event) => {
   if (!row.classList.contains("open")) focusRow(row, { scroll: false });
 });
 
+window.addEventListener("keydown", (event) => {
+  if (event.key !== "Escape" || event.isComposing || event.metaKey || event.ctrlKey || event.altKey ||
+      event.shiftKey || event.defaultPrevented) return;
+  if (event.repeat) return;
+
+  const dialog = document.querySelector("dialog[open]");
+  const skipOptions = document.querySelector(".skip-options:popover-open");
+  const filters = document.querySelectorAll(".fsel[open]");
+  const runPanel = $("run-panel");
+  const settingsOpen = document.body.classList.contains("settings-open");
+
+  if (dialog) {
+    if (dialog !== skipInnDialog || !skipInnOk.disabled) dialog.close();
+  } else if (skipOptions) {
+    skipOptions.hidePopover();
+  } else if (!runPanel.hidden) {
+    runPanel.hidden = true;
+    $("run-more").focus();
+  } else if (settingsOpen) {
+    setSettingsOpen(false);
+  } else if (filters.length) {
+    filters.forEach((filter) => { filter.open = false; });
+  } else if (current?.classList.contains("open") &&
+             !event.target.closest("input, textarea, select, [contenteditable]")) {
+    current.classList.remove("open");
+  } else {
+    return;
+  }
+  event.preventDefault();
+}, { capture: true });
+
 document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target.closest("input, textarea, select")) return;
@@ -554,7 +585,6 @@ document.addEventListener("keydown", (event) => {
   if (key === "k" || key === "arrowup") { event.preventDefault(); move(-1); return; }
   if (!current) return;
   if (event.repeat) return;
-  if (key === "escape") { current.classList.remove("open"); return; }
   if (key === "enter") {
     if (!returnOnPage(event)) return;  // a focused link or button keeps its own Return
     event.preventDefault();
@@ -617,7 +647,6 @@ if (filterForm) {
   }));
   const closeAll = () => selects.forEach((select) => { select.open = false; });
   document.addEventListener("click", (event) => { if (!event.target.closest(".fsel")) closeAll(); });
-  document.addEventListener("keydown", (event) => { if (event.key === "Escape") closeAll(); });
   scroller.addEventListener("scroll", () => { closeAll(); updateFades(); });
   if (window.ResizeObserver) new ResizeObserver(updateFades).observe(scroller);
   else window.addEventListener("resize", updateFades);

@@ -37,9 +37,11 @@ REPLY = {"selection": {"lang": "ru", "company": "Acme", "role_abbr": "DS", "titl
          "letter": LETTER, "skills": ["Python", "SQL", "A/B testing"]}
 
 
-def seed_vacancy(config: AppConfig, storage: Storage, text: str = "Полный текст вакансии про Data Science") -> int:
+def seed_vacancy(config: AppConfig, storage: Storage, text: str = "Полный текст вакансии про Data Science",
+                 external_id: str = "1") -> int:
     run_id = storage.runs.start({})
-    item = RawItem("serbiawork", "1", "https://telegram.me/serbiawork/1", text, utcnow() - timedelta(hours=3))
+    item = RawItem("serbiawork", external_id, f"https://telegram.me/serbiawork/{external_id}", text,
+                   utcnow() - timedelta(hours=3))
     raw_id = storage.items.insert(run_id, item, "scored")
     facts = VacancyFacts.model_validate({
         "title_original": "Junior Data Scientist", "role_category": "ds_ml", "seniority": "junior",
@@ -545,6 +547,37 @@ def test_sidebar_sections(env):
     assert [(s["key"], s["title"]) for s in sections] == [
         ("purgatory", "Purgatory"), ("generated", "Generated today"),
     ]
+
+
+def test_sidebar_orders_generated_by_completion_and_purgatory_by_arrival(env, monkeypatch):
+    now = utcnow().replace(microsecond=0)
+    monkeypatch.setattr("vacancy_retriever.storage.applications.utcnow", lambda: now)
+    monkeypatch.setattr("vacancy_retriever.web.views.utcnow", lambda: now)
+    first_vacancy = env.vacancy_id
+    second_vacancy = seed_vacancy(env.config, env.storage, external_id="2")
+    for vacancy in (first_vacancy, second_vacancy):
+        env.storage.vacancies.set_user_status(vacancy, "applied")
+    repo = env.storage.applications
+    first = repo.create(first_vacancy, now, state=ApplicationState.DRAFT)
+    now += timedelta(milliseconds=1)
+    second = repo.create(second_vacancy, now, state=ApplicationState.DRAFT)
+    app = create_app(env.config, env.storage, port=PORT, applications=env.service)
+
+    with TestClient(app, base_url=f"http://127.0.0.1:{PORT}") as client:
+        def sidebar():
+            return {s["key"]: [i["id"] for i in s["items"]]
+                    for s in client.get("/api/applications").json()["sections"]}
+
+        assert sidebar() == {"purgatory": [second.id, first.id]}
+        now += timedelta(milliseconds=1)
+        repo.update(second.id, state=ApplicationState.DONE)
+        assert sidebar() == {"purgatory": [first.id], "generated": [second.id]}
+        now += timedelta(milliseconds=1)
+        repo.update(first.id, state=ApplicationState.DONE)
+        assert sidebar() == {"generated": [first.id, second.id]}
+        now += timedelta(milliseconds=1)
+        repo.update(second.id, warning="Updated after generation")
+        assert sidebar() == {"generated": [first.id, second.id]}
 
 
 def test_obsidian_settings_defaults_match_the_vault_format():

@@ -12,7 +12,7 @@ from typing import Any
 
 from ..base import CollectContext, Collector, CollectResult, PAGE_META, RawItem, SourceError, page_meta_lines
 from ..registry import register
-from ._common import card_text
+from ._common import card_text, stop_date
 
 API_BASE = "https://opendata.trudvsem.ru/api/v1/vacancies"
 MOSCOW = "7700000000000"
@@ -103,7 +103,7 @@ class TrudvsemCollector(Collector):
     def collect(self, ctx: CollectContext) -> CollectResult:
         params = self.params()
         url = f"{(self.source.url or API_BASE).rstrip('/')}/region/{params['region']}"
-        since = ctx.since.astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
+        since = stop_date(ctx).astimezone(UTC).strftime("%Y-%m-%dT%H:%M:%SZ")
         items: dict[str, RawItem] = {}
         truncated = False
         pages = 0
@@ -126,7 +126,9 @@ class TrudvsemCollector(Collector):
             else:
                 truncated = True
         result = list(items.values())[: ctx.limit] if ctx.limit else list(items.values())
-        return CollectResult(items=result, status="truncated" if truncated else "ok", new_cursor=None)
+        # A partial listing must be searched from the same date on the next run.
+        return CollectResult(items=result, status="truncated" if truncated else "ok",
+                             new_cursor=ctx.cursor if truncated else None)
 
     def icon_url(self) -> str | None:
         return "https://trudvsem.ru/favicon.ico"

@@ -235,7 +235,7 @@ class SberCollector(PagedCollector):
         return items, page * self.page_size < int(body.get("total") or 0)
 
     def icon_url(self) -> str | None:
-        return f"{SBER_SITE}/favicon.ico"
+        return f"{SBER_SITE}/favicon/icon48.ico"
 
 
 # ---------------------------------------------------------------- ВТБ (rabota-vtb.ru, Next.js page data)

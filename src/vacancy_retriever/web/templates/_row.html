@@ -67,7 +67,14 @@
         <button class="btn" data-action="status" data-status="new">Return to feed<kbd>R</kbd></button>
       {% else %}
         {#- Skip on the left, Apply on the right — like their keys ◀ / ▶ (user, 30.10.2026) -#}
-        <button class="btn" data-action="status" data-status="skipped">Skip<kbd>◀</kbd></button>
+        <div class="skip-group">
+          <button class="btn skip-main" type="button" data-action="status" data-status="skipped">Skip<kbd>◀</kbd></button>
+          <button class="btn skip-more" type="button" data-action="skip-options" popovertarget="skip-options-{{ c.id }}" aria-label="Skip options">▾</button>
+          <div class="skip-options" id="skip-options-{{ c.id }}" popover aria-label="Skip options" role="group">
+            <button class="btn" type="button" data-action="skip-too-late">Too late</button>
+            <button class="btn" type="button" data-action="skip-no-accreditation">No IT accreditation</button>
+          </div>
+        </div>
         <button class="btn" data-action="status" data-status="not_now" title="Not now: an Obsidian note «не сейчас» with the vacancy's skills">Not now<kbd>N</kbd></button>
         <button class="btn" data-action="status" data-status="applied" title="Applied: CV, cover letter, Obsidian note and Drive folder are made in the sidebar">Apply<kbd>▶</kbd></button>
       {% endif %}

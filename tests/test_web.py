@@ -332,6 +332,44 @@ def test_reported_vacancy_stays_in_feed_until_status_changes(client):
     assert f'id="vac-{vacancy_id}"' in client.get("/").text
 
 
+@pytest.mark.parametrize(("details", "comment"), [
+    ({"skip_action": "too_late"}, "не успел"),
+    ({"skip_action": "no_it_accreditation", "inn": " 7707083893 "},
+     "не является аккредитованной IT компанией, ИНН: 7707083893"),
+])
+def test_skip_options_save_a_report_and_skip(client, details, comment):
+    vacancy_id = client.vacancy_id
+    html = BeautifulSoup(client.get("/").text, "html.parser")
+    trigger = html.select_one(f'#vac-{vacancy_id} [popovertarget="skip-options-{vacancy_id}"]')
+    assert trigger is not None and not trigger.find_parent(class_="debug-only")
+    options = html.select(f"#skip-options-{vacancy_id} button")
+    assert [option.get_text(strip=True) for option in options] == ["Too late", "No IT accreditation"]
+    assert html.select_one('#skip-inn-form input[type="text"][required]')
+    assert html.select_one('#skip-inn-form button[type="submit"]').get_text(strip=True) == "OK"
+    assert html.select_one('#skip-inn-cancel[type="button"]').get_text(strip=True) == "Cancel"
+
+    path = f"/api/vacancies/{vacancy_id}/status"
+    result = client.post(path, json={"status": "skipped", **details}, headers=ORIGIN)
+    assert result.json() == {"ok": True, "feed_count": 0, "reported": 1, "report": comment}
+    assert client.storage.vacancies.get(vacancy_id).user_status == "skipped"
+    assert comment in client.get("/processed?filter=skipped").text
+    assert comment in client.get("/processed?filter=reported").text
+
+    assert client.post(path, json={"status": "new"}, headers=ORIGIN).json()["feed_count"] == 1
+    assert client.storage.vacancies.reports()[vacancy_id][0]["text"] == comment
+
+
+def test_invalid_skip_inn_does_not_change_report_or_status(client):
+    vacancy_id = client.vacancy_id
+    client.storage.vacancies.save_report(vacancy_id, "старый комментарий")
+    response = client.post(f"/api/vacancies/{vacancy_id}/status",
+                           json={"status": "skipped", "skip_action": "no_it_accreditation", "inn": "77xxx"},
+                           headers=ORIGIN)
+    assert response.status_code == 400
+    assert client.storage.vacancies.get(vacancy_id).user_status == "new"
+    assert client.storage.vacancies.reports()[vacancy_id][0]["text"] == "старый комментарий"
+
+
 def test_runs_columns_by_coef_and_from_claude(client):
     run_id = client.storage.runs.history(1)[0]["id"]
     client.storage.db.execute("UPDATE runs SET real_limit_pct = 4 WHERE id = ?", (run_id,))  # typed before 31.10

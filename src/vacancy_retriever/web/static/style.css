@@ -209,6 +209,14 @@ pre { max-width: 100%; overflow-x: auto; }
 .facts { margin: 0 0 6px; color: var(--muted); font-size: 13px; display: flex; flex-wrap: wrap; gap: 4px 0; }
 .facts span + span::before { content: "·"; margin: 0 8px; color: var(--faint); }
 .actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 12px; }
+.skip-group { display: inline-flex; }
+.skip-main { border-radius: var(--radius) 0 0 var(--radius); }
+.skip-more { border-radius: 0 var(--radius) var(--radius) 0; border-left: 0; padding: 0 7px; color: var(--muted); }
+.skip-options { position: fixed; inset: auto; margin: 0; padding: 4px; border: 1px solid var(--line-strong);
+  border-radius: var(--radius); background: var(--panel); box-shadow: 0 8px 24px rgba(0, 0, 0, .12); }
+.skip-options:popover-open { display: grid; }
+.skip-options .btn { justify-content: flex-start; border-color: transparent; }
+.skip-options .btn:hover { background: var(--hover); }
 .src { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--muted); margin-left: 6px; }
 .src img { width: 14px; height: 14px; border-radius: 3px; object-fit: cover; display: block; }
 .src-ico { position: relative; display: inline-block; }
@@ -290,6 +298,11 @@ body.running .feed-content { display: none; }
 .report-dialog textarea { width: 100%; margin: 10px 0; font: inherit; font-size: 13px; padding: 8px 10px; resize: vertical;
   color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: 8px; }
 .report-actions { display: flex; gap: 8px; }
+.skip-dialog { width: min(320px, 92vw); }
+.skip-dialog label { display: block; margin-top: 12px; }
+.skip-dialog input { width: 100%; margin: 4px 0 12px; padding: 7px 10px; font: inherit;
+  color: var(--text); background: var(--bg); border: 1px solid var(--line-strong); border-radius: var(--radius); }
+.skip-dialog .report-actions { justify-content: flex-end; }
 /* «Add vacancy»: a quiet dashed button on top of the sidebar; its window (user, 20.11.2026) */
 .add-vacancy { display: block; width: 100%; margin: 0 0 calc(2 * var(--space-5)); padding: 6px 10px; font: inherit;
   font-size: var(--font-s); color: var(--muted); background: transparent; border: 1px dashed var(--line-strong);

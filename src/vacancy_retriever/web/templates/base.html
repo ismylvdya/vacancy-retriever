@@ -93,6 +93,17 @@
 {% block content %}{% endblock %}
 </main>
 <section class="settings" id="settings" hidden aria-label="Settings"></section>
+<dialog class="report-dialog skip-dialog" id="skip-inn-dialog" aria-labelledby="skip-inn-heading">
+  <form method="dialog" id="skip-inn-form">
+    <h3 id="skip-inn-heading">No IT accreditation</h3>
+    <label for="skip-inn">ИНН</label>
+    <input id="skip-inn" type="text" inputmode="numeric" autocomplete="off" required autofocus>
+    <div class="report-actions">
+      <button class="btn" id="skip-inn-cancel" type="button">Cancel</button>
+      <button class="btn primary" id="skip-inn-ok" type="submit">OK</button>
+    </div>
+  </form>
+</dialog>
 <dialog class="report-dialog" id="report-dialog">
   <form method="dialog" id="report-form">
     <h3>Report this evaluation</h3>

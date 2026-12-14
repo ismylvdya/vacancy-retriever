@@ -77,10 +77,10 @@ def test_decision_yes_no_unknown():
     # …but a big group may have an unlisted IT subsidiary (VK: «Одноклассники» annulled, ООО «ВК» active) → unknown
     assert decide({**bank, "group_complete": False}, reg)[0] == "unknown"
     assert decide({k: v for k, v in bank.items() if k != "group_complete"}, reg)[0] == "unknown", "old cache rows"
-    # a real INN that the register does not know, company surely identified, the whole group → no
+    # The absence of a valid INN from a snapshot does not prove lack of accreditation.
     absent = {"identified": "high", "russian": True, "group_complete": True,
               "entities": [{"name": "ООО Ромашка", "inn": "7710140679"}]}
-    assert decide(absent, reg)[0] == "no"
+    assert decide(absent, reg)[0] == "unknown"
     # the same but the LLM is not sure which company it is → unknown
     assert decide({**absent, "identified": "medium"}, reg)[0] == "unknown"
     # an invented INN (bad check digit) is no proof of anything → unknown
@@ -156,7 +156,7 @@ def add_vacancy(storage, employer: str, **extra) -> int:
     return vacancy_id
 
 
-def test_stage_marks_the_feed_and_moves_no_accreditation_to_group_8(env, monkeypatch):
+def test_stage_marks_the_feed_and_keeps_unconfirmed_employers_visible(env, monkeypatch):
     monkeypatch.setattr("vacancy_retriever.accreditation.stage.load_knowledge", lambda path: {})
     config, storage = env
     sber = add_vacancy(storage, "Сбер")
@@ -177,10 +177,17 @@ def test_stage_marks_the_feed_and_moves_no_accreditation_to_group_8(env, monkeyp
     assert all("source" not in c for c in sent["Сбер"]["candidates"])
     state = {v: storage.vacancies.get(v) for v in (sber, romashka, nobody, no_name)}
     assert state[sber].facts.it_accreditation == "yes" and state[sber].group_no == 7
-    assert state[romashka].facts.it_accreditation == "no" and state[romashka].group_no == 8
-    assert state[romashka].user_status == "new", "group 8 is in the feed, folded"
+    assert state[romashka].facts.it_accreditation == "unknown" and state[romashka].group_no == 7
+    assert state[romashka].facts.it_inn_evidence == "no_active_match" and state[romashka].user_status == "new"
     assert state[nobody].facts.it_accreditation == "unknown" and state[nobody].group_no == 7
-    assert state[no_name].facts.it_accreditation == "no" and state[no_name].group_no == 8
+    assert state[no_name].facts.it_accreditation == "unknown" and state[no_name].group_no == 7
+    assert state[no_name].facts.it_inn_evidence == "missing"
+    from vacancy_retriever.web.views import CardBuilder
+
+    for vacancy_id in (romashka, no_name):
+        flags = CardBuilder(config, storage).build(state[vacancy_id]).flags
+        assert "INN not found" in flags
+        assert "INN unknown" not in flags
     # cached: a second pass asks nothing; «unknown» is asked again only after recheck_unknown_days
     again = AnswerProvider({})
     assert run_accreditation(config, storage, lambda: again, PoliteHttpClient(0, 0), threading.Event()).employers_asked == 0
@@ -194,7 +201,7 @@ def test_a_new_register_snapshot_redecides_without_llm(env):
                                            "legal_entities": [{"name": "ООО Ромашка", "inn": "7710140679"}],
                     "other_it_entities_possible": False}})
     run_accreditation(config, storage, lambda: provider, PoliteHttpClient(0, 0), threading.Event())
-    assert storage.vacancies.get(romashka).group_no == 8
+    assert storage.vacancies.get(romashka).facts.it_accreditation == "unknown"
     folder = config.paths.data / "it_registry"
     records = json.loads((folder / "2026-11-03.json").read_text())["records"]
     records.append({"inn": "7710140679", "ogrn": "9", "name": 'ООО "РОМАШКА"', "status": "Действует"})
@@ -203,6 +210,7 @@ def test_a_new_register_snapshot_redecides_without_llm(env):
     run_accreditation(config, storage, lambda: silent, PoliteHttpClient(0, 0), threading.Event())
     assert silent.inputs == [] and storage.vacancies.get(romashka).facts.it_accreditation == "yes"
     assert storage.vacancies.get(romashka).group_no == 7
+    assert storage.vacancies.get(romashka).facts.it_inn_evidence == ""
 
 
 def test_register_refresh_downloads_only_a_newer_snapshot(tmp_path):
@@ -491,3 +499,24 @@ def test_accreditation_uses_codex_search_without_a_gemini_key(env, monkeypatch):
     assert summary.problem is None and calls == [True]
     facts = storage.vacancies.get(vacancy_id).facts
     assert facts.accreditation == "yes" and SBERTECH.inn in facts.accreditation_note
+
+
+def test_search_results_without_an_active_match_explain_the_gap(env, monkeypatch):
+    config, storage = env
+    with_inn = add_vacancy(storage, "Ромашка")
+    without_inn = add_vacancy(storage, "Неизвестный бренд")
+    monkeypatch.setattr(config, "secrets", SimpleNamespace(get={"GEMINI_API_KEY": "test"}.get))
+
+    async def find(self, batch):
+        return {index: [{"name": "ООО Ромашка", "inn": "7710140679"}] if query.employer == "Ромашка" else []
+                for index, query in enumerate(batch, 1)}
+
+    monkeypatch.setattr(GeminiInnSearch, "find", find)
+    with closing(PoliteHttpClient(0, 0)) as http:
+        run_accreditation(config, storage, lambda: AnswerProvider({}), http, threading.Event())
+    rows = {record.id: record.facts for record in storage.vacancies.feed()}
+    assert rows[with_inn].it_inn_evidence == "no_active_match"
+    assert "7710140679" in rows[with_inn].it_accreditation_note and "2026-11-03" in rows[with_inn].it_accreditation_note
+    assert rows[without_inn].it_inn_evidence == "missing"
+    assert "не подтвердил ИНН" in rows[without_inn].it_accreditation_note
+    assert {row.accreditation for row in rows.values()} == {"unknown"}

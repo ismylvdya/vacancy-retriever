@@ -86,15 +86,16 @@ EMAIL_ONLY_TITLE = ("Evaluated from the job-alert letter only (title, company, c
 WAVE_TITLE = "The letter announces an internship wave / open recruitment, not one vacancy"
 ACCREDITATION_FLAGS = {
     "yes": ("IT accredited", "ok"), "no": ("No IT accreditation", "muted"),
-    "unknown": ("IT accreditation unknown", "orange"), None: ("IT accreditation not checked", "plain"),
+    "unknown": ("INN unknown", "orange"), None: ("IT accreditation not checked", "plain"),
 }
+INN_NOT_FOUND_TAG = "INN not found"
 
 
 WAVE_TAG = "Internship wave"
 INFORMAL_TAG = "Informal"
 EMAIL_ONLY_TAG = "E-mail only"
 REPORTED_TAG = "Reported"
-ACCREDITATION_TAGS = tuple(label for label, _ in ACCREDITATION_FLAGS.values())
+ACCREDITATION_TAGS = tuple(label for label, _ in ACCREDITATION_FLAGS.values()) + (INN_NOT_FOUND_TAG,)
 VACANCY_TAGS = (
     WAVE_TAG, RUSSIAN_TAG, ENGLISH_TAG, INFORMAL_TAG, EMAIL_ONLY_TAG, REPORTED_TAG,
     *ACCREDITATION_TAGS,
@@ -195,6 +196,8 @@ class CardBuilder:
             flags.append(Flag(ENGLISH_TAG, "en"))
         if facts and self._accreditation_flag(record):
             text, kind = ACCREDITATION_FLAGS[facts.accreditation]
+            if facts.accreditation == "unknown" and facts.it_inn_evidence:
+                text = INN_NOT_FOUND_TAG
             note = facts.accreditation_note or ("Not checked yet: the check runs after each run"
                                                 if facts.accreditation is None else "")
             flags.append(Flag(text, kind, note))

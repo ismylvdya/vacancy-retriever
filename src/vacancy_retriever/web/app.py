@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import hashlib
 import logging
+import re
 from datetime import timedelta
 from urllib.parse import urlencode
 from pathlib import Path
-from typing import Any
+from typing import Any, Literal
 
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse, HTMLResponse, JSONResponse, RedirectResponse, Response
@@ -42,6 +43,22 @@ class StatusIds(BaseModel):
 
 class StatusChange(BaseModel):
     status: str
+    skip_action: Literal["too_late", "no_it_accreditation"] | None = None
+    inn: str = ""
+
+    def skip_report(self) -> str | None:
+        if self.skip_action is None and not self.inn:
+            return None
+        if self.status != "skipped":
+            raise ValueError("Skip options require the Skipped status")
+        if self.skip_action == "too_late" and not self.inn:
+            return "не успел"
+        if self.skip_action == "no_it_accreditation":
+            inn = self.inn.strip()
+            if not re.fullmatch(r"[0-9]{10}(?:[0-9]{2})?", inn):
+                raise ValueError("Enter an ИНН with 10 or 12 digits")
+            return f"не является аккредитованной IT компанией, ИНН: {inn}"
+        raise ValueError("The selected Skip option does not accept an ИНН")
 
 
 class LinkedInPagesOn(BaseModel):
@@ -338,9 +355,12 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
     @app.post("/api/vacancies/{vacancy_id}/status")
     def change_status(vacancy_id: int, change: StatusChange) -> dict[str, Any]:
         try:
+            report = change.skip_report()
             with storage.db.transaction():
                 previous = storage.vacancies.get(vacancy_id)
                 if not previous or not storage.vacancies.set_user_status(vacancy_id, change.status):
+                    raise HTTPException(404, "Vacancy not found")
+                if report is not None and not storage.vacancies.save_report(vacancy_id, report):
                     raise HTTPException(404, "Vacancy not found")
                 if change.status in ("applied", "not_now"):
                     kind = "apply" if change.status == "applied" else "not_now"
@@ -351,7 +371,10 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
             raise HTTPException(400, str(exc)) from exc
         except ApplyError as exc:
             raise HTTPException(409, str(exc)) from exc
-        return {"ok": True, "feed_count": storage.vacancies.feed_count()}
+        result: dict[str, Any] = {"ok": True, "feed_count": storage.vacancies.feed_count()}
+        if report is not None:
+            result.update(report=report, reported=storage.vacancies.reports_count())
+        return result
 
     # ---- the user's Drive folder for vacancy folders (Google Picker, once)
     parent = DriveParent(config.paths.data / PARENT_FILE)
@@ -492,8 +515,9 @@ def create_app(config: AppConfig, storage: Storage, port: int, manager: RunManag
     def report_vacancy(vacancy_id: int, report: Report) -> dict[str, Any]:
         if not report.text.strip():
             raise HTTPException(400, "Write what is wrong with this evaluation")
-        if not storage.vacancies.save_report(vacancy_id, report.text):
-            raise HTTPException(404, "Vacancy not found")
+        with storage.db.transaction():
+            if not storage.vacancies.save_report(vacancy_id, report.text):
+                raise HTTPException(404, "Vacancy not found")
         return {"ok": True, "reported": storage.vacancies.reports_count()}
 
     @app.post("/api/notices/{notice_id}/dismiss")

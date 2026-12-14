@@ -218,10 +218,11 @@ function rowTitle(row) {
   return copy.textContent.trim().slice(0, 60);
 }
 
-async function postStatus(id, status) {
-  const data = await api("POST", `/api/vacancies/${id}/status`, { status });
+async function postStatus(id, status, details = {}) {
+  const data = await api("POST", `/api/vacancies/${id}/status`, { status, ...details });
   if (typeof data.feed_count === "number") $("feed-count").textContent = data.feed_count;
   refreshApplications();
+  return data;
 }
 
 function belongsHere(status) {
@@ -268,19 +269,23 @@ function reflect(id, status) {
   }
 }
 
-async function setStatus(row, status) {
+async function setStatus(row, status, details) {
   const id = row.dataset.id;
   const previous = tab === "processed" ? row.querySelector(".st").className.replace("st st-", "") : "new";
-  await setVacancyStatus(id, previous, status, rowTitle(row));
+  return setVacancyStatus(id, previous, status, rowTitle(row), details);
 }
 
-async function setVacancyStatus(id, previous, status, title) {
-  try { await postStatus(id, status); } catch (e) { toast(e.message); return; }
+async function setVacancyStatus(id, previous, status, title, details) {
+  let data;
+  try { data = await postStatus(id, status, details); } catch (e) { toast(e.message); return false; }
+  const row = document.getElementById(`vac-${id}`);
+  if (data.report && row) updateReport(row, data.report, data.reported);
   history.undo.push({ id, from: previous, to: status, title });
   history.redo = [];
   saveHistory();
   reflect(id, status);
   toast(LABELS[status] || "Saved", undo);
+  return true;
 }
 
 async function undo() {
@@ -381,26 +386,28 @@ function showReport(row, text) {
   line.textContent = text;
 }
 
+function updateReport(row, text, reported) {
+  delete debugCache[row.dataset.id];
+  const button = row.querySelector('[data-action="report"]');
+  button.dataset.report = text;
+  button.title = "Edit your report";
+  showReport(row, text);
+  const title = row.querySelector(".title");
+  if (title && !title.querySelector(".reported")) {
+    title.querySelector(".vac-id").after(el("span", "debug-only flag reported", "Reported"));
+  }
+  const count = document.querySelector('a[href="/processed?filter=reported"] .count');
+  if (count) count.textContent = reported;
+}
+
 async function submitReport() {
   const text = $("report-text").value.trim();
   if (!text || !reportRow) { toast("Write what is wrong first"); return; }
   try {
     const data = await api("POST", `/api/vacancies/${reportRow.dataset.id}/report`, { text });
     $("report-dialog").close();
-    delete debugCache[reportRow.dataset.id];
-    const button = reportRow.querySelector('[data-action="report"]');
-    const edited = Boolean(button.dataset.report);
-    button.dataset.report = text;
-    showReport(reportRow, text);
-    const title = reportRow.querySelector(".title");
-    if (title && !title.querySelector(".reported")) {
-      const flag = document.createElement("span");
-      flag.className = "debug-only flag reported";
-      flag.textContent = "Reported";
-      title.querySelector(".vac-id").after(flag);
-    }
-    const count = document.querySelector('a[href="/processed?filter=reported"] .count');
-    if (count) count.textContent = data.reported;
+    const edited = Boolean(reportRow.querySelector('[data-action="report"]').dataset.report);
+    updateReport(reportRow, text, data.reported);
     toast(edited ? "Report updated" : "Reported — see Processed → Reported");
   } catch (e) { toast(e.message); }
 }
@@ -408,6 +415,52 @@ $("report-submit").addEventListener("click", (event) => { event.preventDefault()
 $("report-text").addEventListener("keydown", (event) => {
   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) { event.preventDefault(); submitReport(); }
 });
+
+const skipInnDialog = $("skip-inn-dialog");
+const skipInn = $("skip-inn");
+const skipInnOk = $("skip-inn-ok");
+const skipInnCancel = $("skip-inn-cancel");
+let skipInnRow = null;
+
+function openSkipInn(row) {
+  skipInnRow = row;
+  skipInn.value = "";
+  skipInnDialog.showModal();
+}
+
+skipInnCancel.addEventListener("click", () => skipInnDialog.close());
+skipInnDialog.addEventListener("cancel", (event) => {
+  if (skipInnOk.disabled) event.preventDefault();
+});
+skipInnDialog.addEventListener("close", () => { skipInnRow = null; });
+$("skip-inn-form").addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (!skipInnRow || skipInnOk.disabled) return;
+  const inn = skipInn.value.trim();
+  if (!/^[0-9]{10}([0-9]{2})?$/.test(inn)) {
+    toast("Enter an ИНН with 10 or 12 digits");
+    skipInn.focus();
+    return;
+  }
+  skipInnOk.disabled = skipInnCancel.disabled = true;
+  try {
+    if (await setStatus(skipInnRow, "skipped", { skip_action: "no_it_accreditation", inn })) {
+      skipInnDialog.close();
+    }
+  } finally {
+    skipInnOk.disabled = skipInnCancel.disabled = false;
+  }
+});
+
+document.addEventListener("toggle", (event) => {
+  const options = event.target;
+  if (event.newState !== "open" || !options.matches(".skip-options")) return;
+  const anchor = options.parentElement.getBoundingClientRect();
+  const { width, height } = options.getBoundingClientRect();
+  options.style.left = `${Math.max(8, Math.min(anchor.left, innerWidth - width - 8))}px`;
+  options.style.top = `${anchor.bottom + height + 12 <= innerHeight ? anchor.bottom + 4 : Math.max(8, anchor.top - height - 4)}px`;
+}, true);
+window.addEventListener("scroll", () => document.querySelector(".skip-options:popover-open")?.hidePopover(), true);
 
 function toggleFullText(row) {
   const parsed = row.querySelector(".parsed-description");
@@ -468,6 +521,14 @@ document.addEventListener("click", (event) => {
     if (action === "status") setStatus(row, button.dataset.status);
     if (action === "copy-id") copyId(row);
     if (action === "report") openReport(row);
+    if (action === "skip-too-late") {
+      button.closest(".skip-options").hidePopover();
+      setStatus(row, "skipped", { skip_action: "too_late" });
+    }
+    if (action === "skip-no-accreditation") {
+      button.closest(".skip-options").hidePopover();
+      openSkipInn(row);
+    }
     if (action === "open-source") openSource(row);
     return;
   }
@@ -481,6 +542,7 @@ document.addEventListener("keydown", (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.target.closest("input, textarea, select")) return;
   if (document.querySelector("dialog[open]")) return;  // a window (Add vacancy, Report) owns the keys
+  if (document.querySelector(".skip-options:popover-open")) return;
   const key = event.key.toLowerCase();
   if (key === "j" || key === "arrowdown") { event.preventDefault(); move(1); return; }
   if (key === "k" || key === "arrowup") { event.preventDefault(); move(-1); return; }

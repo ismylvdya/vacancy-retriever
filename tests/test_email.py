@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import threading
+from dataclasses import replace
 from datetime import UTC, datetime, timedelta
 from email import message_from_bytes
 from email.message import EmailMessage
@@ -18,6 +19,10 @@ from vacancy_retriever.collectors.email.imap import Mailbox, MailError
 from vacancy_retriever.collectors.email.parsers import PARSERS, load_parsers
 from vacancy_retriever.collectors.http import PoliteHttpClient
 from vacancy_retriever.config import AppConfig, MailboxConfig, SenderRule, SourceConfig
+from vacancy_retriever.pipeline.progress import ProgressTracker
+from vacancy_retriever.pipeline.runner import Pipeline, RunSummary
+from vacancy_retriever.storage import Storage
+from vacancy_retriever.storage.runs import SourceRunRecord
 
 from .conftest import SAMPLES
 
@@ -101,6 +106,10 @@ class FakeImap:
         self.commands.append(("SELECT", mailbox, readonly))
         return "OK", [b"1"]
 
+    def response(self, code):
+        assert code == "UIDVALIDITY"
+        return code, [b"123"]
+
     def create(self, mailbox):
         self.commands.append(("CREATE", mailbox))
         if self.reject_create:
@@ -140,6 +149,14 @@ def test_mark_processed_yandex_moves_to_folder():
     assert ("MOVE", "9", '"&2D7dhg- retrievered"') in imap.commands
 
 
+def test_mark_processed_refuses_a_changed_uidvalidity():
+    imap = FakeImap("h", 993, {})
+    with Mailbox(mailbox_config("yandex"), "u", "p", LABEL, factory=lambda h, p: imap) as mailbox:
+        with pytest.raises(MailError, match="UIDVALIDITY changed"):
+            mailbox.mark_processed(["9"], expected_uidvalidity=b"456")
+    assert not any(command[0] in {"STORE", "MOVE", "CREATE"} for command in imap.commands)
+
+
 def test_rejected_label_is_a_clear_error():
     imap = FakeImap("h", 993, {}, reject_create=True)
     with pytest.raises(MailError, match="rejected label"):
@@ -177,6 +194,36 @@ def test_after_commit_labels_processed_letters(email_collector):
     errors = collector.after_commit([{"email": {"mailbox": "gmail", "uid": "11"}}])
     assert errors == []
     assert ("STORE", "11", "+X-GM-LABELS", '("&2D7dhg- retrievered")') in imap.commands
+
+
+@pytest.mark.parametrize("has_message_id", [True, False])
+def test_next_commit_retries_mail_flags_only_for_the_same_unread_letter(email_collector, has_message_id):
+    collector, imap, config = email_collector
+    ctx = CollectContext(SourceCursor(), datetime.now(UTC) - timedelta(days=30), 1, lambda _id: True)
+    item = collector.collect(replace(ctx, is_known=lambda _id: False)).items[0]
+    if not has_message_id:
+        item.meta["email"].pop("message_id")
+    storage = Storage.open(config.paths.default_db, config.paths.token_log)
+    try:
+        old = storage.runs.start({})
+        storage.items.insert(old, item, "prefiltered")
+        wrong = replace(item, external_id="other", meta={"email": {
+            **item.meta["email"], "uid": "12", "message_id": "<different@example.com>"}})
+        storage.items.insert(old, wrong, "prefiltered")
+        storage.runs.record_source(old, SourceRunRecord("gmail", "ok", alert="mail_flags"))
+        storage.runs.commit(old, {}, 30)
+        current = storage.runs.start({})
+        storage.runs.commit(current, {}, 30)
+
+        pipeline = Pipeline(config, storage, lambda: None, ProgressTracker(config.paths.data / "progress.json"),
+                            threading.Event())
+        pipeline._collectors["gmail"] = collector
+        pipeline._after_commit(RunSummary(current, "committed"))
+
+        assert [command for command in imap.commands if command[:1] == ("STORE",) and command[2] == "+FLAGS"] == [
+            ("STORE", "11", "+FLAGS", r"(\Seen)")]
+    finally:
+        storage.db.close()
 
 
 def test_missing_credentials_is_not_configured(tmp_paths, monkeypatch):

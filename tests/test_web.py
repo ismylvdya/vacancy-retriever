@@ -335,9 +335,11 @@ def test_reported_vacancy_stays_in_feed_until_status_changes(client):
 @pytest.mark.parametrize(("details", "comment"), [
     ({"skip_action": "too_late"}, "не успел"),
     ({"skip_action": "no_it_accreditation", "inn": " 7707083893 "},
-     "не является аккредитованной IT компанией, ИНН: 7707083893"),
+     "не аккредитованная IT компания. ИНН:\n7707083893"),
     ({"skip_action": "no_it_accreditation", "inn": "7707083893, 001, 7736632467"},
-     "не является аккредитованной IT компанией, ИНН: 7707083893, 001, 7736632467"),
+     "не аккредитованная IT компания. ИНН:\n7707083893, 001, 7736632467"),
+    ({"skip_action": "no_it_accreditation", "inn": "7707083893\n\nООО Ромашка: 7736632467"},
+     "не аккредитованная IT компания. ИНН:\n7707083893\n\nООО Ромашка: 7736632467"),
 ])
 def test_skip_options_save_a_report_and_skip(client, details, comment):
     vacancy_id = client.vacancy_id
@@ -346,7 +348,7 @@ def test_skip_options_save_a_report_and_skip(client, details, comment):
     assert trigger is not None and not trigger.find_parent(class_="debug-only")
     options = html.select(f"#skip-options-{vacancy_id} button")
     assert [option.get_text(strip=True) for option in options] == ["Too late", "No IT accreditation"]
-    assert html.select_one('#skip-inn-form input[type="text"][required]')
+    assert html.select_one('#skip-inn-form textarea[required]')
     assert html.select_one('#skip-inn-form button[type="submit"]').get_text(strip=True) == "OK"
     assert html.select_one('#skip-inn-cancel[type="button"]').get_text(strip=True) == "Cancel"
 

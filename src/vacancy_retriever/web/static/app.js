@@ -418,6 +418,7 @@ $("report-text").addEventListener("keydown", (event) => {
 
 const skipInnDialog = $("skip-inn-dialog");
 const skipInn = $("skip-inn");
+const skipInnForm = $("skip-inn-form");
 const skipInnOk = $("skip-inn-ok");
 const skipInnCancel = $("skip-inn-cancel");
 let skipInnRow = null;
@@ -433,7 +434,12 @@ skipInnDialog.addEventListener("cancel", (event) => {
   if (skipInnOk.disabled) event.preventDefault();
 });
 skipInnDialog.addEventListener("close", () => { skipInnRow = null; });
-$("skip-inn-form").addEventListener("submit", async (event) => {
+skipInn.addEventListener("keydown", (event) => {
+  if (event.key !== "Enter" || event.shiftKey || event.isComposing) return;
+  event.preventDefault();
+  if (!skipInnOk.disabled) skipInnForm.requestSubmit(skipInnOk);
+});
+skipInnForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   if (!skipInnRow || skipInnOk.disabled) return;
   const inn = skipInn.value.trim();

@@ -56,7 +56,7 @@ class StatusChange(BaseModel):
             inn = self.inn.strip()
             if not inn:
                 raise ValueError("Enter one or more ИНН")
-            return f"не является аккредитованной IT компанией, ИНН: {inn}"
+            return f"не аккредитованная IT компания. ИНН:\n{inn}"
         raise ValueError("The selected Skip option does not accept an ИНН")
 
 

@@ -99,6 +99,27 @@ def test_hh_one_to_three_years_passes_when_the_description_is_silent(engine, tex
     assert verdict.decision == "show" and verdict.group == 6
 
 
+@pytest.mark.parametrize("title", ["BI-аналитик (middle+)", "BI-аналитик (middle++)"])
+def test_explicit_middle_title_outranks_a_generic_experience_label(config, engine, text_facts, title):
+    from vacancy_retriever.pipeline.prefilter import Prefilter
+
+    item = stored(title=title, detail="Задачи: отчёты", page_meta=["Опыт работы: От 1 года до 3 лет"])
+    facts = text_facts.fill(scored(**RUSSIA_REMOTE, title_original=title), item)
+    assert Prefilter(config.rules).check_requirements(item).action == "skip"
+    assert engine.evaluate(facts, NOW, NOW).skip_reason == "Grade in the title"
+
+
+@pytest.mark.parametrize("text", [
+    "Стаж от 3 лет в системном анализе, из них от года в проектах DWH или BI",
+    "Опыт от 3х лет в аналитике",
+    "Имеете не менее 3 лет опыта работы в Data Science",
+])
+def test_explicit_overall_minimum_corrects_a_lower_model_guess(engine, text_facts, text):
+    facts = text_facts.fill(scored(**RUSSIA_REMOTE, experience_by={"text": 1}), stored(detail=text))
+    assert (facts.experience_years, facts.experience_source) == (3, "text")
+    assert engine.evaluate(facts, NOW, NOW).skip_reason == "Experience: 3+ years"
+
+
 def test_the_llm_places_win_over_code_and_the_title_over_the_page(text_facts):
     facts = text_facts.fill(scored(**RUSSIA_REMOTE, experience_by={"title": 1, "label": 3},
                                    grade_by={"title": "junior", "label": ["middle", "senior"]}), stored())

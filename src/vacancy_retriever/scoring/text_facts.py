@@ -18,6 +18,11 @@ from .requirements import MAX_YEARS, RequirementsResolver, grade_from_labels, ye
 # Years count only next to the word «experience» / «опыт» / «iskustvo»: "For over 25 years we…" and "your data is kept
 # for 2 years" are not requirements. "A minimum of 4 years in software" is the one form allowed without the word.
 _RANGE = r"(\d{1,2})\s*(?:\+|plus)?\s*(?:(?:-|–|—|to|до)\s*\d{1,2}\s*\+?\s*)?"
+_RU_MINIMUM = re.compile(
+    r"(?:\b(?:опыт(?:\s+работы)?|стаж)\s+(?:от|не\s+менее|минимум)"
+    r"|\b(?:имеете|иметь)\s+(?:не\s+менее|минимум))\s+"
+    r"(\d{1,2})(?:[-‑]?[хx])?\s*(?:лет|года|год)(?!\w)", re.I,
+)
 _EXPERIENCE = re.compile("|".join([
     _RANGE + r"(?:years?|yrs?)(?:['’]s?)?\s+(?:of\s+|in\s+|with\s+)?(?:[\w/&.-]+\s+){0,4}?experience",
     r"(?:at\s+least|minimum(?:\s+of)?)\s+" + _RANGE + r"(?:years?|yrs?)",
@@ -40,9 +45,17 @@ def word_pattern(words: list[str]) -> re.Pattern[str] | None:
 
 def experience_from_text(text: str) -> float | None:
     """The smallest number of years the text asks for: a vacancy «1–2 years … 5 years of Python» is open from 1."""
+    explicit = _explicit_minimum(text)
+    if explicit is not None:
+        return explicit
     years = [int(value) for match in _EXPERIENCE.finditer(text) for value in match.groups() if value]
     years = [value for value in years if value <= MAX_YEARS]
     return float(min(years)) if years else None
+
+
+def _explicit_minimum(text: str) -> float | None:
+    years = [float(match[1]) for match in _RU_MINIMUM.finditer(text) if int(match[1]) <= MAX_YEARS]
+    return min(years) if years else None
 
 
 class TextFacts:
@@ -75,6 +88,8 @@ class TextFacts:
         for place, years in found.items():
             if years is not None:
                 facts.experience_by.setdefault(place, years)
+        if (minimum := _explicit_minimum(item.description)) is not None:
+            facts.experience_by["text"] = max(minimum, facts.experience_by["text"])
         label_grade = grade_from_labels(item.page_meta)
         if label_grade:
             facts.grade_by.setdefault("label", label_grade)  # type: ignore[arg-type]

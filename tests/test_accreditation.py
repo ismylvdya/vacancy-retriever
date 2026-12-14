@@ -301,6 +301,8 @@ def test_local_knowledge_resolves_aliases_before_register_and_llm(env, monkeypat
     sber = add_vacancy(storage, "PJSC «SBERBANK»", it_accreditation="no")
     sbertech = add_vacancy(storage, "ООО «Сбер-Тех»")
     alfa = add_vacancy(storage, "ALFA DIGITAL LLC", it_accreditation="yes")
+    missing = add_vacancy(storage, "Miractal")
+    identified = add_vacancy(storage, "ADIDAS AG")
 
     http = PoliteHttpClient(0, 0)
     try:
@@ -308,7 +310,7 @@ def test_local_knowledge_resolves_aliases_before_register_and_llm(env, monkeypat
     finally:
         http.close()
 
-    assert result.checked == 3 and result.employers_asked == 0
+    assert result.checked == 5 and result.employers_asked == 0
     for vacancy_id in (sber, sbertech):
         facts = storage.vacancies.get(vacancy_id).facts
         assert facts.it_accreditation == "yes"
@@ -316,6 +318,10 @@ def test_local_knowledge_resolves_aliases_before_register_and_llm(env, monkeypat
     vacancy = storage.vacancies.get(alfa)
     assert vacancy.group_no == 8 and vacancy.facts.it_accreditation == "no"
     assert "7728168971, 5074075200" in vacancy.facts.it_accreditation_note
+    for vacancy_id, evidence in ((missing, "missing"), (identified, "no_active_match")):
+        vacancy = storage.vacancies.get(vacancy_id)
+        assert vacancy.group_no == 7 and vacancy.facts.it_accreditation == "unknown"
+        assert vacancy.facts.it_inn_evidence == evidence
 
 
 def test_entities_named_without_an_inn_are_found_by_name(env, monkeypatch):

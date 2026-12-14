@@ -77,7 +77,9 @@ class Prefilter:
         requirements) decide; the grade drops only a vacancy that states no years anywhere."""
         if item.multi or self._is_programme(item.title):
             return KEEP
-        years = self._years(item)
+        years, place = self._years(item)
+        if place == "label" and (title_grade := self._check_title_grade(item.title)).action == "skip":
+            return title_grade
         if years is not None and self._rules.requirements.years_over_grade:
             limit = self._years_limit(item)
             return PrefilterResult("skip", f"Experience: {years:g}+ years") if limit is not None and years >= limit else KEEP
@@ -90,15 +92,15 @@ class Prefilter:
             return PrefilterResult("skip", f"Grade: {grade}")
         return self._check_title_grade(item.title)
 
-    def _years(self, item: StoredRawItem) -> float | None:
+    def _years(self, item: StoredRawItem) -> tuple[float | None, str]:
         finders = {"text": lambda: experience_from_text(item.description),
                    "title": lambda: experience_from_text(item.title),
                    "label": lambda: years_from_labels(item.page_meta)}
         for place in self._rules.requirements.priority:
             years = finders[place]()
             if years is not None:
-                return years
-        return None
+                return years, place
+        return None, ""
 
     def _years_limit(self, item: StoredRawItem) -> float | None:
         limits = self._rules.experience_drop

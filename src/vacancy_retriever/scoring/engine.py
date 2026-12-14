@@ -178,7 +178,9 @@ class ScoringEngine:
         return facts.country.strip().lower() in self._rules.russia_country_names
 
     def _grade_skip(self, facts: VacancyFacts) -> str | None:
-        """The grade decides only when no place states the years (rules.yaml → requirements.years_over_grade)."""
+        """An explicit title grade outranks an experience label. Title or description years can still decide."""
+        if facts.experience_source == "label" and self._grade_in_title(facts.title_original):
+            return "Grade in the title"
         if self._rules.requirements.years_over_grade and facts.experience_years is not None:
             return None
         grade_sources = {"title", "label", "text"} if self._rules.drop_seniority_from_text else {"title", "label"}

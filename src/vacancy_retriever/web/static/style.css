@@ -222,7 +222,7 @@ pre { max-width: 100%; overflow-x: auto; }
 .src img { width: 14px; height: 14px; border-radius: 3px; object-fit: cover; display: block; }
 .src-ico { position: relative; display: inline-block; }
 /* the channel avatar / sender icon with a small badge of where it came from: Telegram or e-mail */
-.src-telegram .src-ico::after, .src-email .src-ico::after { content: ""; position: absolute; right: -4px; bottom: -3px;
+.src-telegram .src-ico::after, .src-email .src-ico::after, .src-google-search .src-ico::after { content: ""; position: absolute; right: -4px; bottom: -3px;
   width: 9px; height: 9px; border-radius: 50%; box-shadow: 0 0 0 1px var(--panel); }
 .src-telegram .src-ico::after { background: url("/static/icons/telegram.png") center / cover no-repeat; }
 .src-email .src-ico::after { background: var(--panel) url("/static/icons/mail.svg") center / 7px no-repeat;
@@ -232,6 +232,8 @@ pre { max-width: 100%; overflow-x: auto; }
   right: -3.7px; bottom: -3px; border-radius: 0; box-shadow: none; background: center / contain no-repeat; }  /* centre = corner */
 .src-email.src-from-gmail .src-ico::after { background-image: url("/static/icons/gmail.png"); }
 .src-email.src-from-yandex .src-ico::after { background-image: url("/static/icons/yandex-mail.png"); }
+.src-google-search .src-ico::after { background: var(--panel) url("/icons/youngjunior") center / cover no-repeat; }
+.source-pair { display: inline-flex; align-items: center; gap: 6px; }
 .src:hover { color: var(--text); text-decoration: none; }
 .actions .link { margin-left: 12px; }
 /* Secondary card actions (Open source, debug tools): outlined like Apply / Not now / Skip, quieter text. */
@@ -506,6 +508,7 @@ body.with-sidebar > :is(.app-title, .top, .dev-notice, .main) { min-width: var(-
 .app-employer { margin-top: 2px; color: var(--muted); line-height: 1.5; overflow-wrap: anywhere; }
 .app-employer .src { margin-left: 0; vertical-align: middle; }
 .app-employer .src + .src { margin-left: 4px; }
+.app-employer .source-pair .src + .src { margin-left: 0; }
 .app-status { margin-top: var(--space-1); color: var(--muted); }
 .app-done .app-status { color: var(--ok); }
 .app-done.app-kind-not_now .app-status { color: var(--muted); }

@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 from functools import cached_property
 from pathlib import Path
 from typing import Any
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 from ..apply.models import Application
 from ..config import AppConfig, SourceConfig
@@ -64,6 +64,7 @@ class SourceLink:
     url: str
     kind: str  # site | telegram | email
     icon: str = ""  # id for /icons/<id>: the source, or "mail-<key>" of the e-mail sender
+    google_url: str = ""
 
 
 @dataclass(frozen=True)
@@ -289,6 +290,9 @@ def source_links(record: VacancyRecord, sources: dict[str, SourceConfig], icons:
     channels: list[SourceLink] = []
     seen: set[tuple[str, str]] = set()
     link = record.facts.link if record.facts else ""
+    source_ids = {source.source_id for source in record.sources}
+    only_source = sources.get(next(iter(source_ids))) if len(source_ids) == 1 else None
+    add_google_link = only_source is not None and only_source.type == "youngjunior"
     for source in record.sources:
         key = (source.source_id, source.url)
         if key in seen:
@@ -302,7 +306,12 @@ def source_links(record: VacancyRecord, sources: dict[str, SourceConfig], icons:
         icon = source.source_id
         if kind == "email" and source.sender:
             name, icon = source.sender, icons.get(source.sender) or source.source_id
-        (channels if kind == "telegram" else sites).append(SourceLink(source.source_id, name, url, kind, icon))
+        google_url = ""
+        if add_google_link and source.search_title and source.search_source and url.startswith("https://"):
+            query = urlencode({"q": f"{source.search_title} {source.search_source}"})
+            google_url = f"https://www.google.com/search?{query}"
+            add_google_link = False
+        (channels if kind == "telegram" else sites).append(SourceLink(source.source_id, name, url, kind, icon, google_url))
     return sites + channels
 
 

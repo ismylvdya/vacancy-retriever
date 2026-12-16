@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import json
 from datetime import timedelta
+from urllib.parse import parse_qs, urlsplit
 
 import pytest
 from bs4 import BeautifulSoup
 from fastapi.testclient import TestClient
 
+from vacancy_retriever.apply.models import ApplicationState
 from vacancy_retriever.collectors.base import RawItem
+from vacancy_retriever.collectors.sites.youngjunior import vacancy_item
 from vacancy_retriever.config import AppConfig
 from vacancy_retriever.scoring.engine import ScoringEngine
 from vacancy_retriever.scoring.facts import VacancyFacts
@@ -69,6 +72,34 @@ def test_pages_render(client):
     assert "1500–2000 €" in feed
     assert "https://telegram.me/serbiawork/1" in feed
     assert "t.me/" not in feed.replace("telegram.me/", "")
+
+
+def test_youngjunior_original_search_in_feed_and_sidebar(client):
+    storage = client.storage
+    vacancy = storage.vacancies.get(client.vacancy_id)
+    item = vacancy_item({"id": 159977, "title": "Risk Modeling Data Scientist Intern",
+                         "company": {"name": "Сбер"}, "city": "Москва", "source": "changellenge"})
+    item.source_id = "youngjunior"
+    raw_id = storage.items.insert(vacancy.run_id, item, "scored")
+    storage.db.execute("DELETE FROM vacancy_sources WHERE vacancy_id = ?", (vacancy.id,))
+    storage.vacancies.attach_source(vacancy.run_id, vacancy.id, raw_id, item.source_id, item.url)
+    expected = {"q": ["Risk Modeling Data Scientist Intern в Сбер Москва changellenge"]}
+
+    feed = BeautifulSoup(client.get("/").text, "lxml")
+    search = feed.select_one(".src-from-youngjunior + .src-google-search")
+    assert search and search["target"] == "_blank" and not search.get_text(strip=True)
+    assert parse_qs(urlsplit(search["href"]).query) == expected
+
+    storage.vacancies.set_user_status(vacancy.id, "applied")
+    storage.applications.create(vacancy.id, utcnow(), state=ApplicationState.DRAFT)
+    [section] = client.get("/api/applications").json()["sections"]
+    [sidebar_item] = section["items"]
+    assert sidebar_item["sources"][0]["google_url"] == search["href"]
+
+    storage.vacancies.attach_source(vacancy.run_id, vacancy.id, vacancy.primary_raw_id, "serbiawork",
+                                    "https://telegram.me/serbiawork/1")
+    [section] = client.get("/api/applications").json()["sections"]
+    assert not any(s["google_url"] for s in section["items"][0]["sources"])
 
 
 @pytest.mark.parametrize("experience", ["", "Опыт: от 2 лет (желательно)\n"])

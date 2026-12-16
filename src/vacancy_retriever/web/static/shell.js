@@ -127,7 +127,22 @@ function applicationRow(item, number) {
       icon.append(image);
       link.append(icon);
       if (index > 0) meta.append(" ");
-      meta.append(link);
+      if (source.google_url) {
+        const pair = el("span", "source-pair");
+        const search = el("a", "src src-google-search");
+        const label = "Search for the original vacancy on Google";
+        Object.assign(search, { href: source.google_url, target: "_blank", rel: "noopener noreferrer", title: label });
+        search.setAttribute("aria-label", label);
+        const searchIcon = el("span", "src-ico");
+        const google = el("img");
+        Object.assign(google, { src: "/static/icons/google.png", alt: "", loading: "lazy" });
+        searchIcon.append(google);
+        search.append(searchIcon);
+        pair.append(link, search);
+        meta.append(pair);
+      } else {
+        meta.append(link);
+      }
     }
     li.append(meta);
   }

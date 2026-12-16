@@ -61,7 +61,13 @@
       {%- if c.required_languages %}<span title="Required languages">Requires {{ c.required_languages | join(', ') }}</span>{% endif -%}
     </p>
     {% endif %}
-    {% if c.sources %}<div class="sources">{% for s in c.sources %}<a class="src src-{{ s.kind }} src-from-{{ s.source_id }}" href="{{ s.url }}" target="_blank" rel="noopener noreferrer"><span class="src-ico"><img src="/icons/{{ s.icon or s.source_id }}" alt="" loading="lazy"></span>{{ s.name }}</a>{% endfor %}</div>{% endif %}
+    {% if c.sources %}<div class="sources">{% for s in c.sources %}
+      {% if s.google_url %}<span class="source-pair">{% endif %}
+      <a class="src src-{{ s.kind }} src-from-{{ s.source_id }}" href="{{ s.url }}" target="_blank" rel="noopener noreferrer"><span class="src-ico"><img src="/icons/{{ s.icon or s.source_id }}" alt="" loading="lazy"></span>{{ s.name }}</a>
+      {% if s.google_url %}
+      <a class="src src-google-search" href="{{ s.google_url }}" target="_blank" rel="noopener noreferrer" title="Search for the original vacancy on Google" aria-label="Search for the original vacancy on Google"><span class="src-ico"><img src="/static/icons/google.png" alt="" loading="lazy"></span></a>
+      </span>{% endif %}
+    {% endfor %}</div>{% endif %}
     <div class="actions">
       {% if processed %}
         <button class="btn" data-action="status" data-status="new">Return to feed<kbd>R</kbd></button>
